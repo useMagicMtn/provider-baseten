@@ -1,0 +1,33 @@
+[package]
+name = "magicmtn-provider-baseten"
+version = "0.2.0"
+edition = "2024"
+publish = false
+description = "Baseten inference and deployment management for MagicMtn"
+readme = "README.md"
+include = ["src/**", "tests/**", "examples/**", "Cargo.toml", "Cargo.lock", "README.md", "CONTRIBUTING.md", "AGENTS.md", ".cargo/config.toml.example", "package.sh"]
+
+[[bin]]
+name = "magicmtn-provider-baseten"
+path = "src/main.rs"
+required-features = ["plugin"]
+
+[features]
+default = ["plugin"]
+plugin = ["dep:magicmtn-provider-framework", "dep:clap", "tokio/macros", "tokio/rt"]
+
+[dependencies]
+magicmtn-sdk = "0.1.0"
+magicmtn-provider-framework = { version = "0.1.0", optional = true }
+anyhow = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+tokio = { version = "1", features = ["time"] }
+clap = { version = "4", features = ["derive"], optional = true }
+
+[dev-dependencies]
+axum = "0.7"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync"] }
+magicmtn-provider-framework = { version = "0.1.0", features = ["host"] }

@@ -1,0 +1,25 @@
+{
+  "name": "magicmtn-qwen-dedicated",
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "configuration": {
+    "kind": "bis_llm",
+    "resources": {"accelerator": "H100:1", "use_gpu": true},
+    "llm_config": {
+      "engine_backend": "vllm",
+      "checkpoint_name": "Qwen/Qwen2.5-7B-Instruct",
+      "model_name": "Qwen/Qwen2.5-7B-Instruct",
+      "model_path": "/models/qwen",
+      "model_path_for_tokenizer": "/models/qwen",
+      "tensor_parallel_size": 1,
+      "engine_config": {
+        "max_num_seqs": 16,
+        "max_num_batched_tokens": 8192,
+        "max_model_len": 32768
+      }
+    },
+    "weights": [
+      {"source": "hf://Qwen/Qwen2.5-7B-Instruct", "mount_location": "/models/qwen"}
+    ],
+    "autoscaling_settings": {"min_replica": 1, "max_replica": 1}
+  }
+}

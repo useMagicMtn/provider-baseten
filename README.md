@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+    <img src=".github/assets/logo-light.svg" alt="MagicMtn mountain" width="180" height="180">
+  </picture>
+</p>
+
 # Baseten provider for MagicMtn
 
 MagicMtn provider for [Baseten](https://baseten.co): run text chat with function tools through hosted Model APIs or dedicated deployments, and explicitly create, start, inspect, stop, and delete dedicated serving resources.

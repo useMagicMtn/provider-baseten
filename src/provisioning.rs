@@ -120,6 +120,11 @@ impl BasetenProvider {
             serde_json::to_vec(&spec.configuration)?.len() <= crate::MAX_RESPONSE_BYTES,
             "deployment configuration exceeds the size limit"
         );
+        if spec.configuration == json!({"kind":"hosted"})
+            || (spec.configuration == json!({}) && spec.model == "zai-org/GLM-5.3-Flash")
+        {
+            return self.hosted_selection(&spec.model, None, true).await;
+        }
         let config: Configuration = serde_json::from_value(spec.configuration.clone())
             .context("invalid Baseten provisioning configuration")?;
         let (path, body, bis_llm) = match config {

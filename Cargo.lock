@@ -710,7 +710,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "magicmtn-provider-baseten"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -720,8 +720,10 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -738,6 +740,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
@@ -747,6 +750,7 @@ dependencies = [
  "anyhow",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

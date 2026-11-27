@@ -160,3 +160,174 @@ async fn sdk_host_accepts_combined_manifest_and_gates_unsupported_operations() {
     );
     client.shutdown().await;
 }
+
+fn broker_frames(
+    startup: serde_json::Value,
+    operations: Vec<Operation>,
+) -> (Vec<Response>, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_magicmtn-provider-baseten"))
+        .env("BASETEN_API_KEY", "invalid\nambient-key")
+        .env_remove("MAGICMTN_BASETEN_ORGANIZATION_ID")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    serde_json::to_writer(&mut input, &startup).unwrap();
+    input.write_all(b"\n").unwrap();
+    for (index, operation) in operations.into_iter().enumerate() {
+        serde_json::to_writer(
+            &mut input,
+            &Request {
+                id: index as u64 + 2,
+                protocol_version: 2,
+                provider: "baseten".into(),
+                operation,
+            },
+        )
+        .unwrap();
+        input.write_all(b"\n").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(!text.contains("ambient-key"));
+    assert!(!text.contains("broker-secret"));
+    (
+        text.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+#[test]
+fn broker_discovery_is_offline_and_does_not_read_ambient_keys() {
+    let (responses, stderr) = broker_frames(
+        serde_json::json!({"id":1,"protocol_version":2,"provider":"baseten","credential":null,"verify_account":false}),
+        vec![],
+    );
+    assert!(stderr.is_empty());
+    let Outcome::Ok(Value::Description(manifest)) = &responses[0].outcome else {
+        panic!("missing manifest")
+    };
+    assert_eq!(
+        manifest.credential,
+        Some(magicmtn_provider_baseten::BasetenProvider::credential_spec())
+    );
+    assert_eq!(
+        manifest.capabilities.setup,
+        Some(magicmtn_provider_baseten::setup_spec())
+    );
+    assert_eq!(
+        manifest.capabilities.inference_models[0].id,
+        "zai-org/GLM-5.3-Flash"
+    );
+    assert_eq!(
+        manifest.provider_version,
+        magicmtn_provider_baseten::VERSION
+    );
+}
+
+#[test]
+fn admitted_broker_credentials_dispatch_setup_and_lifecycle_without_ambient_fallback() {
+    let (responses, _) = broker_frames(
+        serde_json::json!({"id":1,"protocol_version":2,"provider":"baseten","credential":{"BASETEN_API_KEY":"broker-secret"},"verify_account":false}),
+        vec![
+            Operation::ProviderConfigure {
+                options: [("unknown".into(), "value".into())].into(),
+            },
+            Operation::InferenceDeploymentStart {
+                resource: InferenceDeploymentRef {
+                    provider_id: "invalid".into(),
+                },
+            },
+            Operation::Describe,
+            Operation::Shutdown,
+        ],
+    );
+    assert_eq!(responses.len(), 5);
+    for response in &responses {
+        assert_eq!(response.protocol_version, 2);
+    }
+    assert!(matches!(
+        responses[0].outcome,
+        Outcome::Ok(Value::Description(_))
+    ));
+    for response in &responses[1..3] {
+        assert!(matches!(response.outcome, Outcome::Error(_)));
+    }
+    assert!(matches!(
+        responses[3].outcome,
+        Outcome::Ok(Value::Description(_))
+    ));
+    assert!(matches!(responses[4].outcome, Outcome::Ok(Value::Done)));
+    for credential in [
+        serde_json::json!({}),
+        serde_json::json!({"BASETEN_API_KEY":"broker-secret","EXTRA":"bad"}),
+        serde_json::json!({"BASETEN_API_KEY":""}),
+    ] {
+        let (responses, _) = broker_frames(
+            serde_json::json!({"id":1,"protocol_version":2,"provider":"baseten","credential":credential,"verify_account":false}),
+            vec![],
+        );
+        let Outcome::Error(error) = &responses[0].outcome else {
+            panic!("missing startup error")
+        };
+        assert_eq!(error.message, "provider credential initialization failed");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires ./package.sh and the approved LICENSE to build an archive"]
+async fn maintainer_archive_runs_with_current_sdk_host() {
+    use magicmtn_provider_framework::host::Registry;
+    use std::{path::Path, time::Duration};
+    let root = tempfile::tempdir().unwrap();
+    let archive = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "dist/baseten-{}-{}-{}.tar.gz",
+        magicmtn_provider_baseten::VERSION,
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    ));
+    let registry = Registry::new(root.path().to_path_buf()).unwrap();
+    let installed = registry
+        .install(&std::fs::read(archive).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(installed.package.protocol_version, 2);
+    assert_eq!(
+        installed.manifest.provider_version,
+        magicmtn_provider_baseten::VERSION
+    );
+    assert_eq!(
+        installed.manifest.credential,
+        Some(magicmtn_provider_baseten::BasetenProvider::credential_spec())
+    );
+    assert_eq!(
+        installed.manifest.capabilities.setup,
+        Some(magicmtn_provider_baseten::setup_spec())
+    );
+    assert_eq!(installed.manifest.capabilities.inference_models.len(), 1);
+    // Installation discovers the provider without credentials or HTTP. Workload
+    // admission requires an explicitly prepared credential bundle.
+    assert!(
+        registry
+            .call(
+                &installed.pin(),
+                "archive-test",
+                Operation::Describe,
+                Duration::from_secs(2)
+            )
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("prepared credential")
+    );
+}

@@ -7,22 +7,40 @@
 
 # Baseten provider for MagicMtn
 
-MagicMtn provider for [Baseten](https://baseten.co): run text chat with function tools through hosted Model APIs or dedicated deployments, and explicitly create, start, inspect, stop, and delete dedicated serving resources.
+Run Baseten hosted chat and function tools, or manage dedicated serving deployments, from a standalone MagicMtn installation or SDK host. The Rust executable calls Baseten's HTTPS APIs directly.
 
-This private provider powers MagicMtn Cloud. Cloud manages deployment and credentials; the provider is not published to the public provider registry or offered for installation in open source MagicMtn.
+## Build and install
 
-The Rust executable calls Baseten's HTTPS APIs directly and needs no Python runtime, Truss installation, or Baseten CLI. It supports non-streaming chat; embeddings, image/audio tasks, and sandbox execution are outside its capabilities.
-
-## Development
-
-Use a Rust toolchain supporting edition 2024 and a sibling `magicmtn` checkout containing the Rust SDK:
+Use Rust with edition 2024 support and a sibling `magicmtn` checkout at the public SDK revision in [SDK_REVISION](SDK_REVISION). Python 3.11 or later runs the package script.
 
 ```sh
-cp .cargo/config.toml.example .cargo/config.toml
+test -f .cargo/config.toml || cp .cargo/config.toml.example .cargo/config.toml
 cargo build --locked
-cargo test --locked
+./package.sh
+magic provider install --file dist/baseten-0.3.0-macos-aarch64.tar.gz
 ```
 
-Adjust the example's SDK paths for your checkout layout. Tests use a local mock API and require no credentials or Baseten resources.
+Use the archive filename printed by the script on your host. Adjust SDK paths in the ignored `.cargo/config.toml` for another source layout. For direct embedding, disable the default features and construct `BasetenProvider::new(api_key)` in your async application.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for configuration, deployment controls, verification, packaging, and Cloud releases. [AGENTS.md](AGENTS.md) records development commands and compatibility boundaries for coding agents.
+## Connect your organization
+
+Save your Baseten API key in a private JSON file:
+
+```json
+{"BASETEN_API_KEY":"YOUR_API_KEY"}
+```
+
+```sh
+chmod 600 baseten-credentials.json
+magic provider configure baseten --secret-file ./baseten-credentials.json
+```
+
+Setup authenticates with Baseten and pins your organization. Use `--option organization_id=ORG_ID` to require a particular organization. MagicMtn stores credentials separately from nonsecret connection settings. See the [connection guide](USAGE.md#connection-setup) for permissions and SDK startup behavior.
+
+## Choose inference
+
+Select GLM-5.3 Flash from the provider's advertised model choices, or register a hosted model using its full Baseten slug. Keep the separate model version unset. Hosted selection verifies existing access without creating dedicated capacity.
+
+For dedicated inference, create a resource from the included [BIS-LLM example](examples/qwen-bis-llm.json) or connect a pinned deployment reference. Use explicit start, status, stop, and delete commands to manage capacity. Creation can allocate billable compute immediately; preserve the returned reference and its deletion scope.
+
+See [USAGE.md](USAGE.md) for chat parameters, tool calls, serving configuration, lifecycle controls, and error handling. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and validation.

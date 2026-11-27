@@ -9,20 +9,31 @@ use url::{Host, Url};
 mod deployments;
 mod inference;
 mod provisioning;
+mod setup;
+pub use setup::setup_spec;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
 pub fn capabilities() -> Capabilities {
     use InferenceDeploymentOperation::*;
-    Capabilities::inference(vec!["chat".into()])
-        .with_inference_deployments(vec![Create, Start, Status, Stop, Delete])
+    let mut capabilities = Capabilities::inference(vec!["chat".into()])
+        .with_inference_deployments(vec![Create, Start, Status, Stop, Delete]);
+    capabilities.setup = Some(setup_spec());
+    capabilities.inference_models = vec![magicmtn_sdk::plugin::InferenceModel {
+        id: "zai-org/GLM-5.3-Flash".into(),
+        name: "GLM-5.3 Flash".into(),
+        context_window: 1_000_000,
+        max_tokens: 32_768,
+    }];
+    capabilities
 }
 
 #[derive(Clone)]
 pub struct BasetenProvider {
     client: Client,
     authorization: Option<HeaderValue>,
+    organization_id: Option<String>,
     // Alternative roots are restricted to the explicitly constructed library
     // client. The executable never accepts endpoint URLs from model settings.
     management_root: Url,
@@ -33,7 +44,8 @@ pub struct BasetenProvider {
 impl BasetenProvider {
     /// Discovery is offline and credential-free. Operations require the key.
     pub fn from_env() -> Result<Self> {
-        Self::new(std::env::var("BASETEN_API_KEY").ok())
+        Self::new(std::env::var("BASETEN_API_KEY").ok())?
+            .with_organization(std::env::var("MAGICMTN_BASETEN_ORGANIZATION_ID").ok())
     }
 
     pub fn new(api_key: Option<String>) -> Result<Self> {
@@ -74,6 +86,7 @@ impl BasetenProvider {
                 .connect_timeout(Duration::from_secs(10))
                 .build()?,
             authorization,
+            organization_id: None,
             management_root,
             hosted_root,
             dedicated_test_root,

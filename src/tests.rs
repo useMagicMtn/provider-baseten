@@ -284,7 +284,11 @@ async fn provisions_library_listings_with_model_and_deployment_identity_validati
 async fn invalid_provisioning_is_rejected_before_any_mutation() {
     let (provider, mock, task) = server(vec![]).await;
     let base = provisioning_spec();
-    let mut bad_configs = vec![json!({}), json!({"kind":"other"}), Value::Null];
+    let mut bad_configs = vec![
+        json!({"kind":"hosted","resources":{}}),
+        json!({"kind":"other"}),
+        Value::Null,
+    ];
     for (key, value) in [
         ("resources", json!({})),
         ("llm_config", json!({})),
@@ -823,4 +827,179 @@ async fn response_size_and_malformed_chat_are_rejected() {
         );
         task.abort();
     }
+}
+
+#[tokio::test]
+async fn setup_verifies_and_pins_organization_without_mutations() {
+    use magicmtn_sdk::provider_setup::ProviderSetup;
+    let (provider, mock, task) = server(vec![
+        (StatusCode::OK, json!({"org_id":"org-123"})),
+        (StatusCode::OK, json!({"org_id":"org-123"})),
+        (StatusCode::OK, json!({"org_id":"org-other"})),
+    ])
+    .await;
+    let configured = provider.configure(&Default::default()).await.unwrap();
+    assert_eq!(configured.account, "org-123");
+    assert_eq!(
+        configured.configuration,
+        [("MAGICMTN_BASETEN_ORGANIZATION_ID".into(), "org-123".into())].into()
+    );
+    let provider = provider.with_organization(Some("org-123".into())).unwrap();
+    assert_eq!(provider.verify().await.unwrap(), "org-123");
+    assert!(provider.verify().await.is_err());
+    assert!(
+        provider
+            .configure(&[("organization_id".into(), "org-other".into())].into())
+            .await
+            .is_err()
+    );
+    assert!(
+        provider
+            .configure(&[("api_key".into(), "secret".into())].into())
+            .await
+            .is_err()
+    );
+    let requests = mock.requests.lock().await;
+    assert_eq!(requests.len(), 3);
+    assert!(
+        requests
+            .iter()
+            .all(|(method, uri, _)| *method == Method::GET && uri.path() == "/v1/organizations/me")
+    );
+    task.abort();
+}
+
+#[tokio::test]
+async fn setup_rejects_bad_identity_and_authorization_without_leaking_bodies() {
+    use magicmtn_sdk::provider_setup::ProviderSetup;
+    for (status, body) in [
+        (StatusCode::OK, json!({"org_id":"../secret"})),
+        (StatusCode::OK, json!({})),
+        (StatusCode::UNAUTHORIZED, json!({"secret":"test-secret"})),
+        (StatusCode::FORBIDDEN, json!({"secret":"test-secret"})),
+    ] {
+        let (provider, mock, task) = server(vec![(status, body)]).await;
+        let error = provider.configure(&Default::default()).await.unwrap_err();
+        assert!(!error.to_string().contains("test-secret"));
+        assert_eq!(mock.requests.lock().await.len(), 1);
+        task.abort();
+    }
+}
+
+fn hosted_metadata() -> Value {
+    json!({"name":"zai-org/GLM-5.3-Flash","team_details":[{"team_id":"team-123"}],"invoke_url":"https://ignored.example/"})
+}
+#[tokio::test]
+async fn hosted_selection_is_read_only_scoped_and_releases_only_the_binding() {
+    let mut replies = Vec::new();
+    for _ in 0..3 {
+        replies.push((StatusCode::OK, json!({"org_id":"org-123"})));
+        replies.push((StatusCode::OK, hosted_metadata()));
+    }
+    replies.push((StatusCode::OK, json!({"org_id":"org-123"})));
+    let (provider, mock, task) = server(replies).await;
+    let selected = provider
+        .create(&InferenceDeploymentSpec {
+            name: "host-selection".into(),
+            model: "zai-org/GLM-5.3-Flash".into(),
+            configuration: json!({}),
+        })
+        .await
+        .unwrap();
+    assert_eq!(selected.state, DeploymentState::Ready);
+    assert_eq!(selected.inference_model, "zai-org/GLM-5.3-Flash");
+    assert_eq!(
+        selected.resource.provider_id,
+        "model-apis/org-123/models/zai-org/GLM-5.3-Flash"
+    );
+    let reference = provider
+        .deployment_ref(&selected.resource.provider_id)
+        .unwrap();
+    assert_eq!(
+        provider.start(&reference).await.unwrap().state,
+        DeploymentState::Ready
+    );
+    assert_eq!(
+        provider.status(&reference).await.unwrap().state,
+        DeploymentState::Ready
+    );
+    assert_eq!(
+        provider
+            .stop(&reference)
+            .await
+            .unwrap_err()
+            .downcast_ref::<ProviderError>()
+            .unwrap()
+            .code,
+        ErrorCode::UnsupportedOperation
+    );
+    provider.delete(&reference).await.unwrap();
+    let requests = mock.requests.lock().await;
+    assert_eq!(requests.len(), 7);
+    assert!(requests.iter().all(|(method, _, _)| *method == Method::GET));
+    assert_eq!(
+        requests[1].1.path(),
+        "/v1/model_apis/zai-org%2FGLM-5.3-Flash"
+    );
+    task.abort();
+}
+
+#[tokio::test]
+async fn hosted_selection_checks_current_team_access_and_pinned_identities() {
+    for body in [
+        json!({"name":"different","team_details":[{"team_id":"team-123"}]}),
+        json!({"name":"zai-org/GLM-5.3-Flash","team_details":[],"org_details":{}}),
+        json!({"name":"zai-org/GLM-5.3-Flash","team_details":[{"team_id":"../bad"}]}),
+    ] {
+        let (provider, mock, task) = server(vec![
+            (StatusCode::OK, json!({"org_id":"org-123"})),
+            (StatusCode::OK, body),
+        ])
+        .await;
+        assert!(
+            provider
+                .create(&InferenceDeploymentSpec {
+                    name: "selection".into(),
+                    model: "zai-org/GLM-5.3-Flash".into(),
+                    configuration: json!({})
+                })
+                .await
+                .is_err()
+        );
+        assert_eq!(mock.requests.lock().await.len(), 2);
+        task.abort();
+    }
+    let (provider, mock, task) =
+        server(vec![(StatusCode::OK, json!({"org_id":"org-other"}))]).await;
+    let reference = provider
+        .deployment_ref("model-apis/org-123/models/zai-org/GLM-5.3-Flash")
+        .unwrap();
+    assert!(provider.delete(&reference).await.is_err());
+    assert_eq!(mock.requests.lock().await.len(), 1);
+    assert!(provider.deployment_ref("model-apis/../models/foo").is_err());
+    task.abort();
+}
+
+#[tokio::test]
+async fn explicit_hosted_selection_accepts_legacy_metadata_without_changing_dedicated_creation() {
+    let (provider, mock, task) = server(vec![
+        (StatusCode::OK, json!({"org_id":"org-123"})),
+        (
+            StatusCode::OK,
+            json!({"name":"org/custom","org_details":{"added_at":"2026-01-01"}}),
+        ),
+    ])
+    .await;
+    let selected = provider
+        .create(&InferenceDeploymentSpec {
+            name: "custom".into(),
+            model: "org/custom".into(),
+            configuration: json!({"kind":"hosted"}),
+        })
+        .await
+        .unwrap();
+    assert_eq!(selected.inference_model, "org/custom");
+    assert_eq!(selected.state, DeploymentState::Ready);
+    assert_eq!(mock.requests.lock().await.len(), 2);
+    task.abort();
 }

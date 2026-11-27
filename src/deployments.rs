@@ -11,7 +11,14 @@ use tokio::time::Instant;
 
 impl BasetenProvider {
     pub fn deployment_ref(&self, id: &str) -> Result<InferenceDeploymentRef> {
-        Dedicated::parse(id).map_err(invalid_untyped)?;
+        if id.starts_with("model-apis/") {
+            self.hosted_reference(&InferenceDeploymentRef {
+                provider_id: id.into(),
+            })
+            .map_err(invalid_untyped)?;
+        } else {
+            Dedicated::parse(id).map_err(invalid_untyped)?;
+        }
         Ok(InferenceDeploymentRef {
             provider_id: id.into(),
         })
@@ -37,6 +44,10 @@ impl BasetenProvider {
     }
 
     async fn status_inner(&self, resource: &InferenceDeploymentRef) -> Result<InferenceDeployment> {
+        if resource.provider_id.starts_with("model-apis/") {
+            let (organization, model) = self.hosted_reference(resource)?;
+            return self.hosted_selection(model, Some(organization), true).await;
+        }
         let d = Dedicated::parse(&resource.provider_id)?;
         let (status, body) = self.management(Method::GET, &d, "", None).await?;
         if status == StatusCode::NOT_FOUND {
@@ -103,6 +114,10 @@ impl BasetenProvider {
     }
 
     async fn start_inner(&self, resource: &InferenceDeploymentRef) -> Result<InferenceDeployment> {
+        if resource.provider_id.starts_with("model-apis/") {
+            let (organization, model) = self.hosted_reference(resource)?;
+            return self.hosted_selection(model, Some(organization), true).await;
+        }
         let d = Dedicated::parse(&resource.provider_id)?;
         let (status, body) = self.management(Method::POST, &d, "/activate", None).await?;
         acknowledged(status, &body)?;
@@ -128,6 +143,13 @@ impl BasetenProvider {
     }
 
     async fn stop_inner(&self, resource: &InferenceDeploymentRef) -> Result<InferenceDeployment> {
+        if resource.provider_id.starts_with("model-apis/") {
+            let (organization, model) = self.hosted_reference(resource)?;
+            let _ = (organization, model);
+            return Err(crate::unsupported(
+                "Baseten hosted Model APIs use shared serving capacity",
+            ));
+        }
         let d = Dedicated::parse(&resource.provider_id)?;
         let (status, body) = self
             .management(Method::POST, &d, "/deactivate", None)
@@ -137,6 +159,12 @@ impl BasetenProvider {
     }
 
     async fn delete_inner(&self, resource: &InferenceDeploymentRef) -> Result<()> {
+        if resource.provider_id.starts_with("model-apis/") {
+            let (organization, model) = self.hosted_reference(resource)?;
+            self.hosted_selection(model, Some(organization), false)
+                .await?;
+            return Ok(());
+        }
         let d = Dedicated::parse(&resource.provider_id)?;
         if d.delete_model {
             let (status, body) = self

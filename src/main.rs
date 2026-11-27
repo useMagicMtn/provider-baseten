@@ -1,9 +1,11 @@
 use anyhow::{Result, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
-use magicmtn_provider_baseten::{BasetenProvider, VERSION, capabilities};
+use magicmtn_provider_baseten::BasetenProvider;
 use magicmtn_sdk::{InferenceDeploymentBackend, InferenceDeploymentSpec, InferenceDeploymentState};
 use serde_json::json;
 use std::time::Duration;
+
+mod rpc;
 
 #[derive(Parser)]
 #[command(
@@ -94,16 +96,10 @@ fn wait_timeout(seconds: u64) -> Result<Duration> {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    let provider = BasetenProvider::from_env()?;
     let Some(Command::Deployment { command }) = cli.command else {
-        return magicmtn_provider_framework::run_inference_with_deployments(
-            "baseten",
-            VERSION,
-            capabilities(),
-            provider,
-        )
-        .await;
+        return rpc::run().await;
     };
+    let provider = BasetenProvider::from_env()?;
     let result = match command {
         DeploymentCommand::Create { spec } => {
             // Validate bounded local input before any provisioning request.

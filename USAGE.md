@@ -10,11 +10,11 @@ magic provider configure baseten --secret-file ./baseten-credentials.json
 
 Use `--option organization_id=ORG_ID` to require a specific organization. Reconfiguration preserves an existing organization identity, and credential verification rejects a key belonging to another organization. Setup performs read-only checks and allocates no serving resources. Give the key permission to read its organization and the Model APIs or dedicated resources you intend to use. Credentials remain separate from the saved nonsecret settings.
 
-The library, deployment CLI, and legacy protocol v1 use `BASETEN_API_KEY` from the provider host. Protocol v2 uses only the admitted bundle. Normal startup constructs the client locally; account verification runs during explicit setup or verification startup. The provider retains both RPC protocols, public constructors, dedicated reference formats, and deployment CLI commands.
+The library, deployment CLI, and legacy protocol v1 use `BASETEN_API_KEY` from the provider host. Protocol v2 uses only the admitted bundle. Normal startup constructs the client locally; account verification runs during explicit setup or verification startup. The provider retains both RPC protocols, public constructors, dedicated reference formats, and deployment CLI commands. Legacy v1 discovery omits setup and model-choice extensions so earlier SDK hosts can read the manifest.
 
 ## Select a hosted model
 
-The manifest advertises [GLM-5.3 Flash](https://www.baseten.co/resources/changelog/glm-53-flash-available-on-baseten/) as `zai-org/GLM-5.3-Flash`, with a 1,000,000-token context window and a 32,768-token output budget for SDK model selection. Model selection is separate from account setup.
+The protocol v2 manifest advertises [GLM-5.3 Flash](https://www.baseten.co/resources/changelog/glm-53-flash-available-on-baseten/) as `zai-org/GLM-5.3-Flash`, with a 1,000,000-token context window and a 32,768-token output budget for SDK model selection. Model selection is separate from account setup.
 
 SDK deployment creation for this choice uses an empty configuration. For another hosted slug, pass `{"kind":"hosted"}`. The provider reads the Model API metadata and checks its identity and authorized team access, then returns `ready` with the original inference slug. Start and status repeat read-only checks. Deletion releases the host's selection while preserving the shared Model API. Hosted stop is explicitly unsupported because shared capacity is managed by Baseten.
 

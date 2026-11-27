@@ -10,6 +10,7 @@ fn manifest(protocol: u32) -> ProviderManifest {
     let mut capabilities = capabilities();
     if protocol == PROTOCOL_VERSION {
         capabilities.setup = None;
+        capabilities.inference_models.clear();
     }
     ProviderManifest {
         credential: (protocol == CREDENTIAL_PROTOCOL_VERSION)

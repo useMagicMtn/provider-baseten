@@ -70,6 +70,8 @@ fn credential_free_handshake_and_lifecycle_dispatch_over_persistent_rpc() {
     let Outcome::Ok(Value::Description(manifest)) = &responses[0].outcome else {
         panic!("missing manifest")
     };
+    assert!(manifest.capabilities.inference_models.is_empty());
+    assert!(manifest.capabilities.setup.is_none());
     assert_eq!(
         manifest.capabilities.inference_deployment_operations.len(),
         5

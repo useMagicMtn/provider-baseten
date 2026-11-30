@@ -303,7 +303,10 @@ async fn maintainer_archive_runs_with_current_sdk_host() {
         .install(&std::fs::read(archive).unwrap())
         .await
         .unwrap();
-    assert_eq!(installed.package.protocol_version, 2);
+    assert_eq!(
+        installed.package.protocol_version,
+        magicmtn_sdk::plugin::DIAGNOSTIC_PROTOCOL_VERSION
+    );
     assert_eq!(
         installed.manifest.provider_version,
         magicmtn_provider_baseten::VERSION

@@ -327,7 +327,7 @@ async fn invalid_provisioning_is_rejected_before_any_mutation() {
         spec.configuration = configuration;
         let e = provider.create(&spec).await.unwrap_err();
         assert_eq!(
-            e.downcast_ref::<ProviderError>().unwrap().code,
+            e.downcast_ref::<ProviderFailure>().unwrap().error.code,
             ErrorCode::InvalidRequest
         );
     }
@@ -361,9 +361,9 @@ async fn uncertain_creation_is_never_replayed_or_cleaned_up_implicitly() {
     ] {
         let (provider, mock, task) = server(vec![(status, body)]).await;
         let e = provider.create(&provisioning_spec()).await.unwrap_err();
-        let e = e.downcast_ref::<ProviderError>().unwrap();
-        assert!(!e.retryable);
-        assert!(!e.message.contains("test-secret"));
+        let e = e.downcast_ref::<ProviderFailure>().unwrap();
+        assert!(!e.error.retryable);
+        assert!(!e.error.message.contains("test-secret"));
         assert_eq!(mock.requests.lock().await.len(), 1);
         task.abort();
     }
@@ -599,7 +599,7 @@ async fn requests_reject_unsupported_features_before_network_io() {
     r.task = "embedding".into();
     let e = provider.infer(&r).await.unwrap_err();
     assert_eq!(
-        e.downcast_ref::<ProviderError>().unwrap().code,
+        e.downcast_ref::<ProviderFailure>().unwrap().error.code,
         ErrorCode::UnsupportedOperation
     );
     let e = provider
@@ -611,7 +611,7 @@ async fn requests_reject_unsupported_features_before_network_io() {
         .await
         .unwrap_err();
     assert_eq!(
-        e.downcast_ref::<ProviderError>().unwrap().code,
+        e.downcast_ref::<ProviderFailure>().unwrap().error.code,
         ErrorCode::InvalidRequest
     );
     for operation in [
@@ -648,10 +648,10 @@ async fn errors_are_sanitized_and_never_replayed() {
             ))
             .await
             .unwrap_err();
-        let e = e.downcast_ref::<ProviderError>().unwrap();
-        assert!(!e.retryable);
-        assert!(!e.message.contains("test-secret"));
-        assert!(!e.message.contains("private prompt"));
+        let e = e.downcast_ref::<ProviderFailure>().unwrap();
+        assert!(!e.error.retryable);
+        assert!(!e.error.message.contains("test-secret"));
+        assert!(!e.error.message.contains("private prompt"));
         assert_eq!(mock.requests.lock().await.len(), 1);
         task.abort();
     }
@@ -745,7 +745,7 @@ async fn missing_credentials_and_transport_failures_are_typed() {
     let provider = BasetenProvider::new(None).unwrap();
     let error = provider.status(&resource()).await.unwrap_err();
     assert_eq!(
-        error.downcast_ref::<ProviderError>().unwrap().code,
+        error.downcast_ref::<ProviderFailure>().unwrap().error.code,
         ErrorCode::InvalidRequest
     );
     assert!(BasetenProvider::new(Some("\nsecret".into())).is_err());
@@ -755,9 +755,9 @@ async fn missing_credentials_and_transport_failures_are_typed() {
     let provider =
         BasetenProvider::with_roots(Some("test-secret".into()), root.clone(), root, None).unwrap();
     let error = provider.stop(&resource()).await.unwrap_err();
-    let error = error.downcast_ref::<ProviderError>().unwrap();
-    assert!(!error.retryable);
-    assert!(!error.message.contains("test-secret"));
+    let error = error.downcast_ref::<ProviderFailure>().unwrap();
+    assert!(!error.error.retryable);
+    assert!(!error.error.message.contains("test-secret"));
 }
 
 #[test]
@@ -928,8 +928,9 @@ async fn hosted_selection_is_read_only_scoped_and_releases_only_the_binding() {
             .stop(&reference)
             .await
             .unwrap_err()
-            .downcast_ref::<ProviderError>()
+            .downcast_ref::<ProviderFailure>()
             .unwrap()
+            .error
             .code,
         ErrorCode::UnsupportedOperation
     );
@@ -1002,4 +1003,27 @@ async fn explicit_hosted_selection_accepts_legacy_metadata_without_changing_dedi
     assert_eq!(selected.state, DeploymentState::Ready);
     assert_eq!(mock.requests.lock().await.len(), 2);
     task.abort();
+}
+
+#[test]
+fn http_diagnostics_preserve_safe_metadata_and_bound_retry_hints() {
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("retry-after", "7".parse().unwrap());
+    headers.insert("x-request-id", "request_42".parse().unwrap());
+    let failure = http_error(StatusCode::TOO_MANY_REQUESTS, &headers)
+        .downcast::<ProviderFailure>()
+        .unwrap();
+    assert_eq!(failure.diagnostics.reason, "rate_limited");
+    assert_eq!(failure.diagnostics.upstream_status, Some(429));
+    assert_eq!(failure.diagnostics.retry_after_ms, Some(7000));
+    assert_eq!(failure.diagnostics.context["request_id"], "request_42");
+    assert!(!failure.error.retryable);
+    failure.validate().unwrap();
+    headers.insert("retry-after", "604801".parse().unwrap());
+    headers.insert("x-request-id", "private prompt/token".parse().unwrap());
+    let failure = http_error(StatusCode::BAD_GATEWAY, &headers)
+        .downcast::<ProviderFailure>()
+        .unwrap();
+    assert_eq!(failure.diagnostics.retry_after_ms, None);
+    assert!(failure.diagnostics.context.is_empty());
 }

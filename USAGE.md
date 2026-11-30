@@ -138,3 +138,5 @@ A missing pinned deployment with a surviving model resource reports `failed`. St
 
 Wait states are `ready`, `stopped`, and `deleted`. The CLI defaults to 600 seconds and accepts 1–3600 via `--timeout-seconds`. A failed wait, process exit, RPC shutdown, or ended MagicMtn session never stops or deletes serving capacity. Deployments can be shared across sessions. Persist resource IDs and explicitly reconcile uncertain operations; this provider maintains no durable resource inventory or session-owned cleanup.
 
+
+Use a MagicMtn host with protocol v4 support for structured failures with HTTP status, safe request IDs, bounded Retry-After hints, and recovery guidance. Legacy v1/v2 clients retain the original error envelope.

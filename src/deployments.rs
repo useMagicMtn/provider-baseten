@@ -30,7 +30,7 @@ impl BasetenProvider {
         d: &Dedicated,
         suffix: &str,
         body: Option<Value>,
-    ) -> Result<(StatusCode, Value)> {
+    ) -> Result<(StatusCode, Value, reqwest::header::HeaderMap)> {
         self.send(
             method,
             self.management_root.join(&format!(
@@ -49,12 +49,12 @@ impl BasetenProvider {
             return self.hosted_selection(model, Some(organization), true).await;
         }
         let d = Dedicated::parse(&resource.provider_id)?;
-        let (status, body) = self.management(Method::GET, &d, "", None).await?;
+        let (status, body, headers) = self.management(Method::GET, &d, "", None).await?;
         if status == StatusCode::NOT_FOUND {
             if d.delete_model {
                 // A missing pinned version alone does not establish that the
                 // model-level resource (and its other versions) is gone.
-                let (model_status, model) = self
+                let (model_status, model, model_headers) = self
                     .send(
                         Method::GET,
                         self.management_root
@@ -65,7 +65,7 @@ impl BasetenProvider {
                     .await?;
                 if model_status != StatusCode::NOT_FOUND {
                     if !model_status.is_success() {
-                        return Err(http_error(model_status));
+                        return Err(http_error(model_status, &model_headers));
                     }
                     ensure_response(model["id"] == d.model_id)?;
                     return Ok(snapshot(resource, &d, State::Failed, None));
@@ -74,7 +74,7 @@ impl BasetenProvider {
             return Ok(snapshot(resource, &d, State::Deleted, None));
         }
         if !status.is_success() {
-            return Err(http_error(status));
+            return Err(http_error(status, &headers));
         }
         // Reject responses for a different resource rather than follow server URLs.
         let decoded = (|| -> Result<InferenceDeployment> {
@@ -119,12 +119,12 @@ impl BasetenProvider {
             return self.hosted_selection(model, Some(organization), true).await;
         }
         let d = Dedicated::parse(&resource.provider_id)?;
-        let (status, body) = self.management(Method::POST, &d, "/activate", None).await?;
-        acknowledged(status, &body)?;
+        let (status, body, headers) = self.management(Method::POST, &d, "/activate", None).await?;
+        acknowledged(status, &body, &headers)?;
         // Activation can preserve min_replica=0. Pin one replica to prewarm and
         // avoid idle shutdown. Failure here leaves activation in effect; callers
         // must reconcile, never implicitly stop or replay either mutation.
-        let (status, body) = self
+        let (status, body, headers) = self
             .management(
                 Method::PATCH,
                 &d,
@@ -133,7 +133,7 @@ impl BasetenProvider {
             )
             .await?;
         if !status.is_success() {
-            return Err(http_error(status));
+            return Err(http_error(status, &headers));
         }
         ensure_response(matches!(
             body["status"].as_str(),
@@ -151,10 +151,10 @@ impl BasetenProvider {
             ));
         }
         let d = Dedicated::parse(&resource.provider_id)?;
-        let (status, body) = self
+        let (status, body, headers) = self
             .management(Method::POST, &d, "/deactivate", None)
             .await?;
-        acknowledged(status, &body)?;
+        acknowledged(status, &body, &headers)?;
         Ok(snapshot(resource, &d, State::Stopping, None))
     }
 
@@ -167,7 +167,7 @@ impl BasetenProvider {
         }
         let d = Dedicated::parse(&resource.provider_id)?;
         if d.delete_model {
-            let (status, body) = self
+            let (status, body, headers) = self
                 .send(
                     Method::DELETE,
                     self.management_root
@@ -180,16 +180,16 @@ impl BasetenProvider {
                 return Ok(());
             }
             if !status.is_success() {
-                return Err(http_error(status));
+                return Err(http_error(status, &headers));
             }
             return ensure_response(body["deleted"] == true && body["id"] == d.model_id);
         }
-        let (status, body) = self.management(Method::DELETE, &d, "", None).await?;
+        let (status, body, headers) = self.management(Method::DELETE, &d, "", None).await?;
         if status == StatusCode::NOT_FOUND {
             return Ok(());
         }
         if !status.is_success() {
-            return Err(http_error(status));
+            return Err(http_error(status, &headers));
         }
         ensure_response(
             body["deleted"] == true
@@ -260,9 +260,13 @@ fn ensure_response(condition: bool) -> Result<()> {
         ))
     }
 }
-fn acknowledged(status: StatusCode, body: &Value) -> Result<()> {
+fn acknowledged(
+    status: StatusCode,
+    body: &Value,
+    headers: &reqwest::header::HeaderMap,
+) -> Result<()> {
     if !status.is_success() {
-        return Err(http_error(status));
+        return Err(http_error(status, headers));
     }
     ensure_response(body["success"] == true)
 }

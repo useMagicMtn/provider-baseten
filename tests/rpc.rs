@@ -333,3 +333,52 @@ async fn maintainer_archive_runs_with_current_sdk_host() {
             .contains("prepared credential")
     );
 }
+
+#[test]
+fn structured_errors_survive_credentialed_protocol_four() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_magicmtn-provider-baseten"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input,"{}",serde_json::json!({"id":1,"protocol_version":4,"provider":"baseten","credential":{"BASETEN_API_KEY":"fixture-secret"},"verify_account":false})).unwrap();
+    for (i, operation) in [
+        Operation::InferenceDeploymentStatus {
+            resource: InferenceDeploymentRef {
+                provider_id: "invalid".into(),
+            },
+        },
+        Operation::Shutdown,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        serde_json::to_writer(
+            &mut input,
+            &Request {
+                id: i as u64 + 2,
+                protocol_version: 4,
+                provider: "baseten".into(),
+                operation,
+            },
+        )
+        .unwrap();
+        writeln!(input).unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(!text.contains("fixture-secret"));
+    let replies: Vec<Response> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let Outcome::Failure(failure) = &replies[1].outcome else {
+        panic!("missing structured error")
+    };
+    assert_eq!(failure.diagnostics.reason, "invalid_request");
+    failure.validate().unwrap();
+}

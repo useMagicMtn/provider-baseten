@@ -22,7 +22,7 @@ Use `cargo test --locked <test_name>` for focused verification and `./package.sh
 - `src/deployments.rs`: lifecycle operations, state mapping, and bounded polling.
 - `src/main.rs`: entry point and explicit deployment CLI.
 - `src/setup.rs`: read-only organization setup and hosted model selection.
-- `src/rpc.rs`: persistent legacy v1 and credential-aware v2 dispatch.
+- `src/rpc.rs`: persistent legacy v1 and credential-aware v2/v4 dispatch.
 - `src/tests.rs`: mock HTTP/library contracts.
 - `tests/rpc.rs`: executable discovery, dispatch, and SDK host compatibility.
 - `examples/qwen-bis-llm.json`: provisioning example validated by tests.
@@ -32,7 +32,7 @@ Use the [Google Rust Guide](https://google.github.io/styleguide/rustguide.html).
 
 ## Compatibility boundaries
 
-- Preserve provider name `baseten`, chat and function tools, all five dedicated deployment operations, legacy protocol v1 and credential-aware v2, public SDK contracts, and CLI behavior.
+- Preserve provider name `baseten`, chat and function tools, all five dedicated deployment operations, legacy protocol v1 and credential-aware v2/v4, public SDK contracts, and CLI behavior.
 - Keep discovery offline and credential-free. Stdout belongs to RPC or CLI JSON; diagnostics belong on stderr.
 - Keep credentials on the provider host. Preserve fixed executable endpoints, root validation for library callers, disabled redirects, response size limits, deadlines, and sanitized errors. Never log keys, prompts, upstream bodies, or raw transport errors.
 - Preserve both dedicated reference prefixes and pinned routing. `models/...` deletes one deployment; `model-resources/...` deletes the entire model and every version. Never silently widen deletion scope or follow environment promotion.

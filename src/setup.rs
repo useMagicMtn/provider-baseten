@@ -62,7 +62,7 @@ impl BasetenProvider {
     }
 
     pub async fn verify_account(&self) -> Result<String> {
-        let (status, body) = self
+        let (status, body, headers) = self
             .send(
                 Method::GET,
                 self.management_root.join("v1/organizations/me")?,
@@ -71,7 +71,7 @@ impl BasetenProvider {
             )
             .await?;
         if !status.is_success() {
-            return Err(http_error(status));
+            return Err(http_error(status, &headers));
         }
         let account = body["org_id"]
             .as_str()
@@ -128,11 +128,11 @@ impl BasetenProvider {
                 .map_err(|_| invalid("invalid Baseten management URL"))?
                 .pop_if_empty()
                 .push(model);
-            let (status, body) = self
+            let (status, body, headers) = self
                 .send(Method::GET, url, None, Duration::from_secs(30))
                 .await?;
             if !status.is_success() {
-                return Err(http_error(status));
+                return Err(http_error(status, &headers));
             }
             let authorized = match body.get("team_details") {
                 Some(details) => details.as_array().is_some_and(|teams| {

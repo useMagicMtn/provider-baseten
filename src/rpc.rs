@@ -13,8 +13,7 @@ fn manifest(protocol: u32) -> ProviderManifest {
         capabilities.inference_models.clear();
     }
     ProviderManifest {
-        credential: (protocol == CREDENTIAL_PROTOCOL_VERSION)
-            .then(BasetenProvider::credential_spec),
+        credential: is_credential_protocol(protocol).then(BasetenProvider::credential_spec),
         manifest_version: MANIFEST_VERSION,
         provider_version: VERSION.into(),
         capabilities,
@@ -42,7 +41,7 @@ pub async fn run() -> Result<()> {
         if protocol.is_none() {
             if let Ok(startup) = serde_json::from_slice::<ProviderStartupInput>(&bytes) {
                 drop(bytes);
-                if startup.protocol_version != CREDENTIAL_PROTOCOL_VERSION
+                if !is_credential_protocol(startup.protocol_version)
                     || startup.id != 1
                     || startup.provider != "baseten"
                     || (startup.verify_account && startup.credential.is_none())
@@ -59,7 +58,7 @@ pub async fn run() -> Result<()> {
                         }
                         backend = Some(provider);
                     }
-                    Ok(Value::Description(manifest(CREDENTIAL_PROTOCOL_VERSION)))
+                    Ok(Value::Description(manifest(startup.protocol_version)))
                 }
                 .await;
                 let failed = prepared.is_err();
@@ -67,10 +66,13 @@ pub async fn run() -> Result<()> {
                     &mut output,
                     Response {
                         id: startup.id,
-                        protocol_version: CREDENTIAL_PROTOCOL_VERSION,
+                        protocol_version: startup.protocol_version,
                         provider: "baseten".into(),
                         outcome: match prepared {
                             Ok(value) => Outcome::Ok(value),
+                            Err(error) if is_diagnostic_protocol(startup.protocol_version) => {
+                                failure_outcome(&error, startup.protocol_version, true)
+                            }
                             Err(_) => Outcome::Error(ProviderError {
                                 code: ErrorCode::Internal,
                                 retryable: false,
@@ -82,7 +84,7 @@ pub async fn run() -> Result<()> {
                 if discovery || verification || failed {
                     return Ok(());
                 }
-                protocol = Some(CREDENTIAL_PROTOCOL_VERSION);
+                protocol = Some(startup.protocol_version);
                 continue;
             }
             protocol = Some(PROTOCOL_VERSION);
@@ -109,25 +111,7 @@ pub async fn run() -> Result<()> {
         };
         let outcome = match result {
             Ok(value) => Outcome::Ok(value),
-            Err(error) => Outcome::Error(
-                error
-                    .downcast_ref::<ProviderError>()
-                    .cloned()
-                    .unwrap_or(ProviderError {
-                        code: if supported {
-                            ErrorCode::Internal
-                        } else {
-                            ErrorCode::UnsupportedOperation
-                        },
-                        retryable: false,
-                        message: if supported {
-                            "Baseten provider operation failed"
-                        } else {
-                            "operation is not supported"
-                        }
-                        .into(),
-                    }),
-            ),
+            Err(error) => failure_outcome(&error, request.protocol_version, supported),
         };
         write_response(
             &mut output,
@@ -182,4 +166,30 @@ fn write_response(output: &mut impl Write, response: Response) -> Result<()> {
     output.write_all(b"\n")?;
     output.flush()?;
     Ok(())
+}
+
+fn failure_outcome(error: &anyhow::Error, protocol: u32, supported: bool) -> Outcome {
+    if let Some(failure) = error.downcast_ref::<ProviderFailure>()
+        && failure.validate().is_ok()
+    {
+        return if is_diagnostic_protocol(protocol) {
+            Outcome::Failure(failure.clone())
+        } else {
+            Outcome::Error(failure.error.clone())
+        };
+    }
+    let error = ProviderError {
+        code: if supported {
+            ErrorCode::Internal
+        } else {
+            ErrorCode::UnsupportedOperation
+        },
+        retryable: false,
+        message: "Baseten provider operation failed".into(),
+    };
+    if is_diagnostic_protocol(protocol) {
+        Outcome::Failure(ProviderFailure {error,diagnostics:ProviderDiagnostics {reason:if supported {"operation_failed"} else {"unsupported_operation"}.into(),action:Some("Check the configured Baseten organization, provider credentials, and supported operation; inspect resource state before retrying.".into()),upstream_status:None,retry_after_ms:None,context:Default::default()}})
+    } else {
+        Outcome::Error(error)
+    }
 }

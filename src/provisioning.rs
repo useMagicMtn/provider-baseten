@@ -227,7 +227,7 @@ impl BasetenProvider {
         };
         // A single mutation, never retried. Creation can immediately provision
         // billable capacity. A caller-chosen name supports manual reconciliation.
-        let (status, response) = self
+        let (status, response, headers) = self
             .send(
                 Method::POST,
                 self.management_root.join(&path)?,
@@ -236,7 +236,7 @@ impl BasetenProvider {
             )
             .await?;
         if !status.is_success() {
-            return Err(http_error(status));
+            return Err(http_error(status, &headers));
         }
         let model_id = if bis_llm {
             response["model_id"].as_str()

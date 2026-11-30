@@ -1,6 +1,9 @@
 //! Baseten inference and explicit lifecycle management for dedicated deployments.
 use anyhow::{Result, ensure};
-use magicmtn_sdk::plugin::{Capabilities, ErrorCode, InferenceDeploymentOperation, ProviderError};
+use magicmtn_sdk::plugin::{
+    Capabilities, ErrorCode, InferenceDeploymentOperation, ProviderDiagnostics, ProviderError,
+    ProviderFailure,
+};
 use reqwest::{Client, Method, StatusCode, header::HeaderValue};
 use serde_json::Value;
 use std::{net::IpAddr, time::Duration};
@@ -99,7 +102,7 @@ impl BasetenProvider {
         url: Url,
         body: Option<Value>,
         timeout: Duration,
-    ) -> Result<(StatusCode, Value)> {
+    ) -> Result<(StatusCode, Value, reqwest::header::HeaderMap)> {
         let authorization = self
             .authorization
             .as_ref()
@@ -116,6 +119,7 @@ impl BasetenProvider {
         let mut response = request.send().await.map_err(|_| upstream(
             "Baseten request failed; outcome may be unknown. Inspect deployment status before retrying"))?;
         let status = response.status();
+        let headers = response.headers().clone();
         let mut bytes = Vec::new();
         while let Some(chunk) = response
             .chunk()
@@ -142,7 +146,7 @@ impl BasetenProvider {
                 }
             }
         };
-        Ok((status, body))
+        Ok((status, body, headers))
     }
 
     async fn inference_post(&self, target: &Target, body: Value) -> Result<Value> {
@@ -162,13 +166,13 @@ impl BasetenProvider {
                 ))?
             }
         };
-        let (status, response) = self
+        let (status, response, headers) = self
             .send(Method::POST, url, Some(body), Duration::from_secs(120))
             .await?;
         if status.is_success() {
             Ok(response)
         } else {
-            Err(http_error(status))
+            Err(http_error(status, &headers))
         }
     }
 }
@@ -264,10 +268,33 @@ impl Target {
 }
 
 fn provider_error(code: ErrorCode, message: &str) -> anyhow::Error {
-    ProviderError {
-        code,
-        message: message.into(),
-        retryable: false,
+    let (reason, action) = match code {
+        ErrorCode::InvalidRequest => (
+            "invalid_request",
+            "Check the organization, pinned deployment reference, model selection, and supported parameters.",
+        ),
+        ErrorCode::UnsupportedOperation => (
+            "unsupported_operation",
+            "Use an advertised operation for the selected hosted or dedicated deployment.",
+        ),
+        _ => (
+            "upstream_unavailable",
+            "Inspect deployment readiness and Baseten service health. Check request completion before retrying.",
+        ),
+    };
+    ProviderFailure {
+        error: ProviderError {
+            code,
+            message: message.into(),
+            retryable: false,
+        },
+        diagnostics: ProviderDiagnostics {
+            reason: reason.into(),
+            action: Some(action.into()),
+            upstream_status: None,
+            retry_after_ms: None,
+            context: Default::default(),
+        },
     }
     .into()
 }
@@ -288,14 +315,14 @@ fn ensure_upstream(condition: bool, message: &str) -> Result<()> {
     }
 }
 fn invalid_untyped(error: anyhow::Error) -> anyhow::Error {
-    if error.downcast_ref::<ProviderError>().is_some() {
+    if error.downcast_ref::<ProviderFailure>().is_some() {
         error
     } else {
-        invalid(&error.to_string())
+        invalid("invalid Baseten request or configuration")
     }
 }
-fn http_error(status: StatusCode) -> anyhow::Error {
-    upstream(match status.as_u16() {
+fn http_error(status: StatusCode, headers: &reqwest::header::HeaderMap) -> anyhow::Error {
+    let error = upstream(match status.as_u16() {
         401 | 403 => {
             "Baseten authentication or workspace access rejected; check the API key and permissions"
         }
@@ -309,7 +336,67 @@ fn http_error(status: StatusCode) -> anyhow::Error {
             "Baseten serving capacity is unavailable or waking; inspect and prewarm the deployment before retrying"
         }
         _ => "Baseten service rejected the request; outcome may be unknown",
-    })
+    });
+    let mut failure = error.downcast::<ProviderFailure>().unwrap();
+    let (reason, action) = match status.as_u16() {
+        401 | 403 => (
+            "access_rejected",
+            "Verify the API key and access to the configured organization and model.",
+        ),
+        404 => (
+            "resource_not_found",
+            "Verify the pinned model and deployment identifiers in the configured organization.",
+        ),
+        409 => (
+            "resource_conflict",
+            "Inspect deployment status and let the current transition finish.",
+        ),
+        429 => (
+            "rate_limited",
+            "Check account request limits and capacity; honor Retry-After before submitting another request.",
+        ),
+        400 | 422 => (
+            "request_rejected",
+            "Check supported model parameters and whether the selected deployment is active.",
+        ),
+        503 | 504 => (
+            "capacity_unavailable",
+            "Inspect deployment readiness and prewarm capacity before retrying.",
+        ),
+        _ => (
+            "http_rejected",
+            "Check Baseten service health and deployment status before retrying.",
+        ),
+    };
+    failure.diagnostics.reason = reason.into();
+    failure.diagnostics.action = Some(action.into());
+    failure.diagnostics.upstream_status = Some(status.as_u16());
+    failure.diagnostics.retry_after_ms = headers
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|v| *v <= 604800)
+        .map(|v| v * 1000);
+    for header in ["x-request-id", "request-id"] {
+        if let Some(id) = headers
+            .get(header)
+            .and_then(|v| v.to_str().ok())
+            .filter(|v| {
+                !v.is_empty()
+                    && v.len() <= 128
+                    && v.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+            })
+        {
+            failure
+                .diagnostics
+                .context
+                .insert("request_id".into(), id.into());
+            break;
+        }
+    }
+    failure.into()
 }
 
 #[cfg(test)]

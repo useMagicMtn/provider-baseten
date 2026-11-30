@@ -6,7 +6,7 @@ Build against a sibling public `magicmtn` checkout at the revision in [SDK_REVIS
 
 - `src/lib.rs`: client construction, credentials, capabilities, routing, identifiers, bounded transport, and sanitized errors.
 - `src/setup.rs`: explicit read-only organization setup, credential specification, and hosted Model API selection.
-- `src/rpc.rs`: bounded persistent protocol v1 and credential-aware protocol v2, with private startup frames.
+- `src/rpc.rs`: bounded persistent protocol v1 and credential-aware protocol v2/v4, with private startup frames.
 - `src/inference.rs`: shared chat/tool normalization and parameter validation.
 - `src/provisioning.rs`: explicit BIS-LLM and Model Labs listing creation.
 - `src/deployments.rs`: dedicated lifecycle, hosted selection dispatch, and bounded waits.
@@ -36,7 +36,7 @@ For inference changes, verify chat, a function-tool round trip, and usage throug
 cargo test --locked --test rpc maintainer_archive_runs_with_current_sdk_host -- --ignored
 ```
 
-Build natively for the intended host platform. The archive manifest records the provider version, target, protocol v2, and executable SHA-256. The SDK-host archive check validates package installation and credential-free discovery. Legacy v1 clients retain direct inference and dedicated lifecycle dispatch with host credentials.
+Build natively for the intended host platform. The archive manifest records the provider version, target, protocol v4, and executable SHA-256. The SDK-host archive check validates package installation and credential-free discovery. Legacy v1 clients retain direct inference and dedicated lifecycle dispatch with host credentials.
 
 Assign a new version to each changed distributed executable. Preserve older artifacts, checksums, and saved connection pins. Keep publication and runtime deployment explicit.
 

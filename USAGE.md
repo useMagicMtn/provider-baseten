@@ -14,9 +14,9 @@ The library, deployment CLI, and legacy protocol v1 use `BASETEN_API_KEY` from t
 
 ## Select a hosted model
 
-The protocol v2 manifest advertises [GLM-5.3 Flash](https://www.baseten.co/resources/changelog/glm-53-flash-available-on-baseten/) as `zai-org/GLM-5.3-Flash`, with a 1,000,000-token context window and a 32,768-token output budget for SDK model selection. Model selection is separate from account setup.
+The provider supplies authorized model choices at runtime through the SDK discovery operation. Model selection is separate from account setup.
 
-SDK deployment creation for this choice uses an empty configuration. For another hosted slug, pass `{"kind":"hosted"}`. The provider reads the Model API metadata and checks its identity and authorized team access, then returns `ready` with the original inference slug. Start and status repeat read-only checks. Deletion releases the host's selection while preserving the shared Model API. Hosted stop is explicitly unsupported because shared capacity is managed by Baseten.
+Discovered hosted models are directly callable. To create an explicit hosted binding through the SDK deployment interface, pass `{"kind":"hosted"}`. The provider reads the Model API metadata and checks its identity and authorized team access, then returns `ready` with the original inference slug. Start and status repeat read-only checks. Deletion releases the host's selection while preserving the shared Model API. Hosted stop is explicitly unsupported because shared capacity is managed by Baseten.
 
 Hosted selection references are `model-apis/<organization-id>/models/<model-slug>`. They are scoped to the authenticated organization. The provider uses its fixed inference endpoint and ignores upstream endpoint URLs. Dedicated deployment creation still requires an explicit `bis_llm` or `library_listing` specification and retains its capacity lifecycle and deletion scope.
 
@@ -26,7 +26,7 @@ The [Management API reference](https://docs.baseten.co/reference/management-api/
 
 Set `BASETEN_API_KEY` in the environment of the provider host or calling terminal. Restart a long-running host after changing its environment. Keep keys out of model registrations, deployment specifications, command-line arguments, archives, and logs. Lifecycle operations need workspace management permissions in addition to inference access.
 
-Discovery requires no credentials or network access. Missing credentials fail when an operation needs them; an explicitly empty or malformed key fails construction. 
+Provider inspection (`describe`) requires no credentials or network access. Missing credentials fail when an operation needs them; an explicitly empty or malformed key fails construction. 
 
 A hosted model configuration uses its Baseten slug:
 
@@ -140,3 +140,9 @@ Wait states are `ready`, `stopped`, and `deleted`. The CLI defaults to 600 secon
 
 
 Use a MagicMtn host with protocol v4 support for structured failures with HTTP status, safe request IDs, bounded Retry-After hints, and recovery guidance. Legacy v1/v2 clients retain the original error envelope.
+
+## Model discovery and refresh
+
+Runtime discovery verifies the configured organization and lists Model APIs added to authorized teams. It also reads existing active or scaled-to-zero BIS-LLM and Engine-Builder-LLM deployment configurations to recover their exact served-model selectors. Dedicated choices retain the full model/deployment identity. Discovery uses management API reads without contacting serving containers, creating capacity, or changing deployments. Context limits come from hosted metadata or engine configuration; missing limits use a conservative 4,096-token context budget and 1,024-token output budget.
+
+MagicMtn caches the returned catalog per provider connection and refreshes it when the provider or connection changes. After changing model availability externally, request an explicit refresh with `POST /v1/provider-connections/{connection-id}/models/refresh` on your MagicMtn control plane, or `POST /v1/pi/catalog/refresh` on the local service. SDK hosts call `InferenceBackend::list_models()` or the `inference_models_list` RPC operation. Provider inspection with `describe` remains offline and credential-free.

@@ -134,6 +134,7 @@ async fn dispatch(backend: &BasetenProvider, operation: Operation) -> Result<Val
             .configure(&options)
             .await
             .map(Value::ConfiguredConnection),
+        Operation::InferenceModelsList => backend.list_models().await.map(Value::InferenceModels),
         Operation::Infer { request } => backend.infer(&request).await.map(Value::Inference),
         Operation::InferenceDeploymentCreate { spec } => {
             backend.create(&spec).await.map(Value::InferenceDeployment)

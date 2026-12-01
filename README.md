@@ -39,7 +39,7 @@ Setup authenticates with Baseten and pins your organization. Use `--option organ
 
 ## Choose inference
 
-Select GLM-5.3 Flash from the provider's advertised model choices, or register a hosted model using its full Baseten slug. Keep the separate model version unset. Hosted selection verifies existing access without creating dedicated capacity.
+Select a model from the connection's discovered catalog, or register a hosted model using its full Baseten slug. Keep the separate model version unset. Hosted selection verifies existing access without creating dedicated capacity.
 
 For dedicated inference, create a resource from the included [BIS-LLM example](examples/qwen-bis-llm.json) or connect a pinned deployment reference. Use explicit start, status, stop, and delete commands to manage capacity. Creation can allocate billable compute immediately; preserve the returned reference and its deletion scope.
 

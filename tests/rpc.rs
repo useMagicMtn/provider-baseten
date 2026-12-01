@@ -33,6 +33,7 @@ fn credential_free_handshake_and_lifecycle_dispatch_over_persistent_rpc() {
                 provider_id: "models/abc123/deployments/def456/served-model/org/model".into(),
             },
         },
+        Operation::InferenceModelsList,
         Operation::Shutdown,
     ];
     let mut stdin = child.stdin.take().unwrap();
@@ -61,7 +62,7 @@ fn credential_free_handshake_and_lifecycle_dispatch_over_persistent_rpc() {
         .lines()
         .map(|s| serde_json::from_str(s).unwrap())
         .collect();
-    assert_eq!(responses.len(), 4);
+    assert_eq!(responses.len(), 5);
     for (i, response) in responses.iter().enumerate() {
         assert_eq!(response.id, i as u64 + 1);
         assert_eq!(response.provider, "baseten");
@@ -86,7 +87,13 @@ fn credential_free_handshake_and_lifecycle_dispatch_over_persistent_rpc() {
     };
     assert_eq!(error.code, ErrorCode::InvalidRequest);
     assert!(error.message.contains("BASETEN_API_KEY"));
-    assert!(matches!(responses[3].outcome, Outcome::Ok(Value::Done)));
+    let Outcome::Error(error) = &responses[3].outcome else {
+        panic!("missing catalog credential error");
+    };
+    assert_eq!(error.code, ErrorCode::InvalidRequest);
+    assert!(error.message.contains("BASETEN_API_KEY"));
+    assert!(manifest.capabilities.inference_model_discovery);
+    assert!(matches!(responses[4].outcome, Outcome::Ok(Value::Done)));
 }
 
 #[tokio::test]
@@ -227,10 +234,8 @@ fn broker_discovery_is_offline_and_does_not_read_ambient_keys() {
         manifest.capabilities.setup,
         Some(magicmtn_provider_baseten::setup_spec())
     );
-    assert_eq!(
-        manifest.capabilities.inference_models[0].id,
-        "zai-org/GLM-5.3-Flash"
-    );
+    assert!(manifest.capabilities.inference_models.is_empty());
+    assert!(manifest.capabilities.inference_model_discovery);
     assert_eq!(
         manifest.provider_version,
         magicmtn_provider_baseten::VERSION
@@ -319,7 +324,8 @@ async fn maintainer_archive_runs_with_current_sdk_host() {
         installed.manifest.capabilities.setup,
         Some(magicmtn_provider_baseten::setup_spec())
     );
-    assert_eq!(installed.manifest.capabilities.inference_models.len(), 1);
+    assert!(installed.manifest.capabilities.inference_models.is_empty());
+    assert!(installed.manifest.capabilities.inference_model_discovery);
     // Installation discovers the provider without credentials or HTTP. Workload
     // admission requires an explicitly prepared credential bundle.
     assert!(

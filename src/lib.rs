@@ -9,6 +9,7 @@ use serde_json::Value;
 use std::{net::IpAddr, time::Duration};
 use url::{Host, Url};
 
+mod catalog;
 mod deployments;
 mod inference;
 mod provisioning;
@@ -23,12 +24,7 @@ pub fn capabilities() -> Capabilities {
     let mut capabilities = Capabilities::inference(vec!["chat".into()])
         .with_inference_deployments(vec![Create, Start, Status, Stop, Delete]);
     capabilities.setup = Some(setup_spec());
-    capabilities.inference_models = vec![magicmtn_sdk::plugin::InferenceModel {
-        id: "zai-org/GLM-5.3-Flash".into(),
-        name: "GLM-5.3 Flash".into(),
-        context_window: 1_000_000,
-        max_tokens: 32_768,
-    }];
+    capabilities.inference_model_discovery = true;
     capabilities
 }
 

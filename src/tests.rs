@@ -1027,3 +1027,95 @@ fn http_diagnostics_preserve_safe_metadata_and_bound_retry_hints() {
     assert_eq!(failure.diagnostics.retry_after_ms, None);
     assert!(failure.diagnostics.context.is_empty());
 }
+
+#[tokio::test]
+async fn catalog_discovers_authorized_hosted_and_pinned_dedicated_models_read_only() {
+    let (provider, mock, task) = server(vec![
+        (StatusCode::OK,json!({"org_id":"org-test"})),
+        (StatusCode::OK,json!({"items":[
+            {"name":"hosted-chat","display_name":"Hosted chat","context_length":32768,"team_details":[{"team_id":"team-a"}]},
+            {"name":"not-added","context_length":32768,"team_details":[]}
+        ],"pagination":{"has_more":true,"cursor":"next & cursor"}})),
+        (StatusCode::OK,json!({"items":[],"pagination":{"has_more":false}})),
+        (StatusCode::OK,json!({"models":[{"id":"model-a","name":"Dedicated chat"}]})),
+        (StatusCode::OK,json!({"deployments":[{"id":"version-a","status":"SCALED_TO_ZERO"},{"id":"version-stopped","status":"INACTIVE"}]})),
+        (StatusCode::OK,json!({"config":{"bis_llm":{"config":{"served_model_name":"org/chat","engine_config":{"max_model_len":65536}}}}})),
+    ]).await;
+    let models = provider.list_models().await.unwrap();
+    assert_eq!(
+        models
+            .iter()
+            .map(|m| m.model.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "hosted-chat",
+            "models/model-a/deployments/version-a/served-model/org/chat"
+        ]
+    );
+    assert!(models.iter().all(|m| !m.deployment_required));
+    assert_eq!(models[0].model.context_window, 32768);
+    assert_eq!(models[1].model.context_window, 65536);
+    let requests = mock.requests.lock().await;
+    assert_eq!(requests.len(), 6);
+    assert!(
+        requests
+            .iter()
+            .all(|(method, _, body)| *method == Method::GET && body.is_null())
+    );
+    assert_eq!(
+        requests[2].1.query(),
+        Some("limit=100&cursor=next+%26+cursor")
+    );
+    assert_eq!(
+        requests[5].1.path(),
+        "/v1/models/model-a/deployments/version-a/config"
+    );
+    task.abort();
+}
+
+#[tokio::test]
+async fn catalog_rejects_pagination_loops_invalid_limits_and_account_drift() {
+    for page in [
+        json!({"items":[],"pagination":{"has_more":true}}),
+        json!({"items":[{"name":"chat","context_length":0,"team_details":[{"team_id":"team-a"}]}],"pagination":{"has_more":false}}),
+        json!({"items":[{"name":"chat","context_length":4096,"team_details":[{}]}],"pagination":{"has_more":false}}),
+    ] {
+        let (provider, _, task) = server(vec![
+            (StatusCode::OK, json!({"org_id":"org-test"})),
+            (StatusCode::OK, page),
+        ])
+        .await;
+        assert!(provider.list_models().await.is_err());
+        task.abort();
+    }
+    let (provider, mock, task) =
+        server(vec![(StatusCode::OK, json!({"org_id":"different"}))]).await;
+    let provider = provider.with_organization(Some("expected".into())).unwrap();
+    assert!(provider.list_models().await.is_err());
+    assert_eq!(mock.requests.lock().await.len(), 1);
+    task.abort();
+    let page = json!({"items":[],"pagination":{"has_more":true,"cursor":"same"}});
+    let (provider, mock, task) = server(vec![
+        (StatusCode::OK, json!({"org_id":"org-test"})),
+        (StatusCode::OK, page.clone()),
+        (StatusCode::OK, page),
+    ])
+    .await;
+    assert!(provider.list_models().await.is_err());
+    assert_eq!(mock.requests.lock().await.len(), 3);
+    task.abort();
+}
+
+#[tokio::test]
+async fn catalog_supports_keys_without_dedicated_management_permissions() {
+    let (provider, mock, task) = server(vec![
+        (StatusCode::OK,json!({"org_id":"org-test"})),
+        (StatusCode::OK,json!({"items":[{"name":"hosted-chat","context_length":32768,"team_details":[{"team_id":"team-a"}]}],"pagination":{"has_more":false}})),
+        (StatusCode::FORBIDDEN,json!({"error":"private-upstream-text"})),
+    ]).await;
+    let models = provider.list_models().await.unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0].model.id, "hosted-chat");
+    assert_eq!(mock.requests.lock().await.len(), 3);
+    task.abort();
+}

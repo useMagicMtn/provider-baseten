@@ -150,6 +150,14 @@ impl BasetenProvider {
 }
 
 impl InferenceBackend for BasetenProvider {
+    fn list_models(&self) -> BoxFuture<'_, Vec<magicmtn_sdk::plugin::DiscoveredModel>> {
+        Box::pin(async move {
+            tokio::time::timeout(std::time::Duration::from_secs(25), self.discover_models())
+                .await
+                .map_err(|_| crate::upstream("Baseten model discovery timed out"))?
+        })
+    }
+
     fn infer<'a>(&'a self, request: &'a InferenceRequest) -> BoxFuture<'a, InferenceResponse> {
         Box::pin(async move {
             self.infer_inner(request)

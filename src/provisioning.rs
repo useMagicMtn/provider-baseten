@@ -117,7 +117,7 @@ impl BasetenProvider {
             "model must be the served model name"
         );
         ensure!(
-            serde_json::to_vec(&spec.configuration)?.len() <= crate::MAX_RESPONSE_BYTES,
+            serde_json::to_vec(&spec.configuration)?.len() <= crate::MAX_CONFIGURATION_BYTES,
             "deployment configuration exceeds the size limit"
         );
         if spec.configuration == json!({"kind":"hosted"})

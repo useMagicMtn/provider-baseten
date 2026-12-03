@@ -1,6 +1,6 @@
 [package]
 name = "magicmtn-provider-baseten"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2024"
 publish = false
 description = "Baseten inference and deployment management for MagicMtn"

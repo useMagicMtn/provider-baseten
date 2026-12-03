@@ -53,7 +53,7 @@ The executable uses fixed HTTPS endpoints:
 | Management     | `https://api.baseten.co/v1/...`                                                               |
 | Dedicated chat | `https://model-<model-id>.api.baseten.co/deployment/<deployment-id>/sync/v1/chat/completions` |
 
-Requests use Bearer authentication. Redirects are disabled, responses are limited to 1 MiB, and upstream errors omit raw response bodies and transport details. Inference has a 120-second request timeout; creation has 60 seconds; other management requests have 30 seconds. No inference or lifecycle requests are automatically replayed, including rate-limit and cold-start failures.
+Requests use Bearer authentication. Redirects are disabled, response buffering follows the SDK host's message budget, and upstream errors omit raw response bodies and transport details. Inference has a 120-second request timeout; creation has 60 seconds; other management requests have 30 seconds. No inference or lifecycle requests are automatically replayed, including rate-limit and cold-start failures.
 
 ## Dedicated resource references
 

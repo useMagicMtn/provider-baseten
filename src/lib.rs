@@ -17,7 +17,7 @@ mod setup;
 pub use setup::setup_spec;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+const MAX_CONFIGURATION_BYTES: usize = 1024 * 1024;
 
 pub fn capabilities() -> Capabilities {
     use InferenceDeploymentOperation::*;
@@ -116,6 +116,7 @@ impl BasetenProvider {
             "Baseten request failed; outcome may be unknown. Inspect deployment status before retrying"))?;
         let status = response.status();
         let headers = response.headers().clone();
+        let message_limit = magicmtn_sdk::plugin::rpc::MessageLimit::from_env()?.bytes();
         let mut bytes = Vec::new();
         while let Some(chunk) = response
             .chunk()
@@ -123,7 +124,7 @@ impl BasetenProvider {
             .map_err(|_| upstream("Baseten response interrupted; outcome may be unknown"))?
         {
             ensure_upstream(
-                bytes.len().saturating_add(chunk.len()) <= MAX_RESPONSE_BYTES,
+                bytes.len().saturating_add(chunk.len()) as u64 <= message_limit,
                 "Baseten response exceeded the size limit; outcome may be unknown",
             )?;
             bytes.extend_from_slice(&chunk);

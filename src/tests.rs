@@ -340,7 +340,7 @@ async fn invalid_provisioning_is_rejected_before_any_mutation() {
     spec.model = "https://host/model".into();
     assert!(provider.create(&spec).await.is_err());
     let mut spec = base;
-    spec.configuration["padding"] = json!("x".repeat(MAX_RESPONSE_BYTES));
+    spec.configuration["padding"] = json!("x".repeat(MAX_CONFIGURATION_BYTES));
     assert!(provider.create(&spec).await.is_err());
     assert!(mock.requests.lock().await.is_empty());
     task.abort();
@@ -813,7 +813,7 @@ async fn response_size_and_malformed_chat_are_rejected() {
     for body in [
         malformed,
         json!({"model":"org/model","choices":[]}),
-        json!({"padding":"x".repeat(MAX_RESPONSE_BYTES+1)}),
+        json!({"padding":"x".repeat(magicmtn_sdk::plugin::rpc::DEFAULT_MAX_MESSAGE_BYTES as usize + 1)}),
     ] {
         let (provider, _, task) = server(vec![(StatusCode::OK, body)]).await;
         assert!(
@@ -1117,5 +1117,22 @@ async fn catalog_supports_keys_without_dedicated_management_permissions() {
     assert_eq!(models.len(), 1);
     assert_eq!(models[0].model.id, "hosted-chat");
     assert_eq!(mock.requests.lock().await.len(), 3);
+    task.abort();
+}
+
+#[tokio::test]
+async fn inference_response_can_exceed_the_former_local_buffer_limit() {
+    let content = "x".repeat(2 * 1024 * 1024);
+    let mut reply = chat_reply();
+    reply["choices"][0]["message"]["content"] = json!(content);
+    let (provider, _, task) = server(vec![(StatusCode::OK, reply)]).await;
+    let response = provider
+        .infer(&request(
+            "org/model",
+            json!({"messages":[{"role":"user","content":"hi"}]}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.output["message"]["content"], content);
     task.abort();
 }

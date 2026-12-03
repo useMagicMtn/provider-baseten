@@ -1,8 +1,9 @@
 [package]
 name = "magicmtn-provider-baseten"
-version = "0.4.0"
+version = "0.5.2"
 edition = "2024"
 publish = false
+license = "Apache-2.0"
 description = "Baseten inference and deployment management for MagicMtn"
 readme = "README.md"
 include = ["src/**", "tests/**", "examples/**", "Cargo.toml", "Cargo.lock", "README.md", "CONTRIBUTING.md", "AGENTS.md", ".cargo/config.toml.example", "package.sh", "SDK_REVISION", "USAGE.md", "LICENSE"]

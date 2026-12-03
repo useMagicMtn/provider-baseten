@@ -1,6 +1,7 @@
 //! Persistent legacy RPC and credential-aware setup share one workload dispatcher.
 use anyhow::{Result, bail};
 use magicmtn_provider_baseten::{BasetenProvider, VERSION, capabilities};
+use magicmtn_provider_framework::MAX_MESSAGE_BYTES;
 use magicmtn_sdk::{
     InferenceBackend, InferenceDeploymentBackend, plugin::*, provider_setup::ProviderSetup,
 };
@@ -29,13 +30,13 @@ pub async fn run() -> Result<()> {
         let mut bytes = zeroize::Zeroizing::new(Vec::new());
         if input
             .by_ref()
-            .take(1024 * 1024 + 1)
+            .take(MAX_MESSAGE_BYTES + 1)
             .read_until(b'\n', &mut bytes)?
             == 0
         {
             return Ok(());
         }
-        if bytes.len() > 1024 * 1024 || !bytes.ends_with(b"\n") {
+        if bytes.len() as u64 > MAX_MESSAGE_BYTES || !bytes.ends_with(b"\n") {
             bail!("invalid or oversized RPC frame");
         }
         if protocol.is_none() {
@@ -160,7 +161,7 @@ async fn dispatch(backend: &BasetenProvider, operation: Operation) -> Result<Val
 
 fn write_response(output: &mut impl Write, response: Response) -> Result<()> {
     let bytes = serde_json::to_vec(&response)?;
-    if bytes.len() >= 1024 * 1024 {
+    if bytes.len() as u64 >= MAX_MESSAGE_BYTES {
         bail!("provider result exceeds message limit");
     }
     output.write_all(&bytes)?;

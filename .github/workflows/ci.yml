@@ -44,6 +44,9 @@ jobs:
           path: provider/dist/*.tar.gz
           if-no-files-found: error
   coverage:
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -78,7 +81,7 @@ jobs:
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: true
           working-directory: provider
           files: coverage-rust.lcov
           disable_search: true

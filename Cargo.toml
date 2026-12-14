@@ -1,12 +1,30 @@
 [package]
 name = "magicmtn-provider-baseten"
-version = "0.5.2"
+version = "0.5.3"
 edition = "2024"
 publish = false
 license = "Apache-2.0"
+repository = "https://github.com/useMagicMtn/provider-baseten"
+keywords = ["magicmtn", "baseten", "inference"]
 description = "Baseten inference and deployment management for MagicMtn"
 readme = "README.md"
-include = ["src/**", "tests/**", "examples/**", "Cargo.toml", "Cargo.lock", "README.md", "CONTRIBUTING.md", "AGENTS.md", ".cargo/config.toml.example", "package.sh", "SDK_REVISION", "USAGE.md", "LICENSE"]
+include = [
+    ".github/assets/*.svg",
+    "src/*.rs",
+    "tests/*.rs",
+    "examples/*.json",
+    "Cargo.toml",
+    "Cargo.lock",
+    "README.md",
+    "CONTRIBUTING.md",
+    "AGENTS.md",
+    ".cargo/config.toml.example",
+    "package.sh",
+    "SDK_REVISION",
+    "USAGE.md",
+    "SECURITY.md",
+    "LICENSE",
+]
 
 [package.metadata.magicmtn]
 protocol-version = 4
@@ -18,11 +36,10 @@ required-features = ["plugin"]
 
 [features]
 default = ["plugin"]
-plugin = ["dep:magicmtn-provider-framework", "dep:clap", "tokio/macros", "tokio/rt"]
+plugin = ["dep:clap", "tokio/macros", "tokio/rt"]
 
 [dependencies]
 magicmtn-sdk = "0.1.0"
-magicmtn-provider-framework = { version = "0.1.0", optional = true }
 anyhow = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }

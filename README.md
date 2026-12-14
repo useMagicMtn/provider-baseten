@@ -5,42 +5,45 @@
   </picture>
 </p>
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/useMagicMtn/provider-baseten" alt="Apache 2.0 license"></a>
+  <a href="https://app.codecov.io/gh/useMagicMtn/provider-baseten"><img src="https://codecov.io/gh/useMagicMtn/provider-baseten/branch/main/graph/badge.svg" alt="Code coverage"></a>
+</p>
+
+<p align="center"><a href="https://magicmtn.ai/registry/baseten">View in the Provider Registry</a> &nbsp;•&nbsp; <a href="CONTRIBUTING.md">Contributing</a></p>
+
 # Baseten provider for MagicMtn
 
-Run Baseten hosted chat and function tools, or manage dedicated serving deployments, from a standalone MagicMtn installation or SDK host. The Rust executable calls Baseten's HTTPS APIs directly.
+Run chat and function calls with Baseten Model APIs or manage dedicated deployments from a standalone MagicMtn installation or SDK host.
 
-## Build and install
-
-Use Rust with edition 2024 support and a sibling `magicmtn` checkout at the public SDK revision in [SDK_REVISION](SDK_REVISION). Python 3.11 or later runs the package script.
+## Install
 
 ```sh
-test -f .cargo/config.toml || cp .cargo/config.toml.example .cargo/config.toml
-cargo build --locked
-./package.sh
-magic provider install --file dist/baseten-0.3.0-macos-aarch64.tar.gz
+magic provider install baseten
 ```
-
-Use the archive filename printed by the script on your host. Adjust SDK paths in the ignored `.cargo/config.toml` for another source layout. For direct embedding, disable the default features and construct `BasetenProvider::new(api_key)` in your async application.
 
 ## Connect your organization
 
-Save your Baseten API key in a private JSON file:
+Start your MagicMtn server with `magic server start`. Save a Baseten API key with access to your organization and models in `baseten-credentials.json`.
 
 ```json
 {"BASETEN_API_KEY":"YOUR_API_KEY"}
 ```
 
+In another terminal, run the following command.
+
 ```sh
-chmod 600 baseten-credentials.json
 magic provider configure baseten --secret-file ./baseten-credentials.json
 ```
 
-Setup authenticates with Baseten and pins your organization. Use `--option organization_id=ORG_ID` to require a particular organization. MagicMtn stores credentials separately from nonsecret connection settings. See the [connection guide](USAGE.md#connection-setup) for permissions and SDK startup behavior.
+MagicMtn verifies and saves your organization without creating any deployments. To require a specific organization, add `--option organization_id=ORG_ID`. See [permissions and key rotation](USAGE.md#connection-setup).
 
-## Choose inference
+## Run hosted chat
 
-Select a model from the connection's discovered catalog, or register a hosted model using its full Baseten slug. Keep the separate model version unset. Hosted selection verifies existing access without creating dedicated capacity.
+Choose provider `baseten`, task `chat`, and a model from your [connection’s catalog](USAGE.md#model-discovery-and-refresh). You can also register a [hosted model](USAGE.md#chat-inference) by its full Baseten slug, such as `zai-org/GLM-5.3-Flash`. Leave the version unset. Selecting a hosted model checks your access without reserving dedicated compute.
 
-For dedicated inference, create a resource from the included [BIS-LLM example](examples/qwen-bis-llm.json) or connect a pinned deployment reference. Use explicit start, status, stop, and delete commands to manage capacity. Creation can allocate billable compute immediately; preserve the returned reference and its deletion scope.
+## Use a dedicated deployment
 
-See [USAGE.md](USAGE.md) for chat parameters, tool calls, serving configuration, lifecycle controls, and error handling. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and validation.
+Connect an [existing deployment](USAGE.md#dedicated-resource-references) or [provision a new one](USAGE.md#provisioning). **Creating a deployment can start billing immediately.** Save the returned reference and [stop or delete capacity explicitly](USAGE.md#lifecycle-controls-and-ownership). Ending a session leaves it running.
+
+See the [security policy](SECURITY.md) for private vulnerability reporting.

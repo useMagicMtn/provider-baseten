@@ -137,9 +137,8 @@ async fn sdk_host_accepts_combined_manifest_and_gates_unsupported_operations() {
     assert!(
         client
             .call(
-                Operation::SandboxCreate {
-                    template: "unused".into(),
-                    ttl_seconds: None,
+                Operation::SandboxPrepareImage {
+                    images: Default::default(),
                 },
                 Duration::from_secs(1)
             )
@@ -292,7 +291,7 @@ fn admitted_broker_credentials_dispatch_setup_and_lifecycle_without_ambient_fall
 }
 
 #[tokio::test]
-#[ignore = "requires ./package.sh and the approved LICENSE to build an archive"]
+#[ignore = "requires a native archive built by ./package.sh"]
 async fn maintainer_archive_runs_with_current_sdk_host() {
     use magicmtn_provider_framework::host::Registry;
     use std::{path::Path, time::Duration};

@@ -1,6 +1,21 @@
 # Contributing
 
-Build against a sibling public `magicmtn` checkout at the revision in [SDK_REVISION](SDK_REVISION). Copy `.cargo/config.toml.example` to the ignored `.cargo/config.toml` and adjust paths for your layout. Keep the lockfile committed and dependency changes deliberate. Use the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html).
+For installation and account setup, see the [README](README.md). To propose a change, describe the behavior you want to change, add a regression test or example, and include verification results in your pull request. Report vulnerabilities [privately](SECURITY.md#report-a-vulnerability).
+
+## Build from source
+
+Use stable Rust with edition 2024 support, rustfmt, and Clippy. Packaging also needs Python 3.11 or newer. Place a checkout of the [public MagicMtn repository](https://github.com/useMagicMtn/magicmtn) at `../magicmtn` using the commit in [SDK_REVISION](SDK_REVISION). Run these commands from the provider directory.
+
+```sh
+test -f .cargo/config.toml || cp .cargo/config.toml.example .cargo/config.toml
+cargo build --locked
+```
+
+For another checkout layout, edit both SDK paths in the ignored `.cargo/config.toml` before building. Keep the SDK pin and lockfile in sync. Follow the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html).
+
+Point a development SDK host at `target/debug/magicmtn-provider-baseten`. The host supplies `BASETEN_API_KEY` through the credential broker for protocols v2 and v4. Provider inspection works offline. Listing models requires an authenticated connection. For direct Rust integration, disable default features and pass the host-provided key to `BasetenProvider::new(Some(api_key))` inside a Tokio runtime.
+
+Use `target/debug/magicmtn-provider-baseten deployment --help` to inspect the standalone deployment commands. This legacy interface uses its own host credentials and does not read the broker's saved connection. See the [deployment guide](USAGE.md#dedicated-resource-references) before making changes to live resources.
 
 ## Architecture
 
@@ -19,6 +34,7 @@ Public constructors remain available without default features. Alternate roots a
 
 ```sh
 cargo fmt --check
+cargo check --locked --lib --no-default-features
 cargo test --locked
 cargo test --locked --no-default-features
 cargo clippy --locked --all-targets --all-features -- -D warnings
@@ -36,7 +52,7 @@ For inference changes, verify chat, a function-tool round trip, and usage throug
 cargo test --locked --test rpc maintainer_archive_runs_with_current_sdk_host -- --ignored
 ```
 
-Build natively for the intended host platform. The archive manifest records the provider version, target, protocol v4, and executable SHA-256. The SDK-host archive check validates package installation and credential-free discovery. Legacy v1 clients retain direct inference and dedicated lifecycle dispatch with host credentials.
+Build natively for each target. CI checks Apple Silicon macOS and x86-64 and ARM64 Linux. The script prints the archive path under `dist/`. To try it on a development server, run `magic provider install --file PATH_TO_ARCHIVE` with that path. The archive contains `package.json`, the executable, and the Apache 2.0 license. The archive manifest records the provider version, target, protocol v4, and executable SHA-256. The SDK-host archive check validates package installation and credential-free discovery. Legacy v1 clients retain direct inference and dedicated lifecycle dispatch with host credentials.
 
 Assign a new version to each changed distributed executable. Preserve older artifacts, checksums, and saved connection pins. Keep publication and runtime deployment explicit.
 

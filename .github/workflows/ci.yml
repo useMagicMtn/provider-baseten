@@ -29,14 +29,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Use the development SDK checkout
-        run: |
-          mkdir -p .cargo
-          cat > .cargo/config.toml <<'EOF'
-          [patch.crates-io]
-          magicmtn-sdk = { path = "../magicmtn/sdk/rust/magicmtn-sdk" }
-          magicmtn-provider-framework = { path = "../magicmtn/sdk/rust/magicmtn-provider-framework" }
-          EOF
+      - run: cp .cargo/config.toml.example .cargo/config.toml
+      - run: cargo check --locked --lib --no-default-features
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo test --locked
@@ -44,3 +38,48 @@ jobs:
       - run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
       - run: ./package.sh
       - run: cargo test --locked --test rpc maintainer_archive_runs_with_current_sdk_host -- --ignored
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: baseten-${{ matrix.os }}
+          path: provider/dist/*.tar.gz
+          if-no-files-found: error
+  coverage:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+        working-directory: provider
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: provider
+          persist-credentials: false
+      - name: Read SDK revision
+        id: sdk
+        run: echo "revision=$(cat SDK_REVISION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: useMagicMtn/magicmtn
+          ref: ${{ steps.sdk.outputs.revision }}
+          path: magicmtn
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2
+        with:
+          tool: cargo-llvm-cov@0.9.2
+      - run: cp .cargo/config.toml.example .cargo/config.toml
+      - name: Collect Rust coverage in both feature modes
+        run: |
+          cargo llvm-cov --locked --no-report
+          cargo llvm-cov --locked --no-report --no-default-features
+          cargo llvm-cov report --lcov --ignore-filename-regex '/tests/' --output-path coverage-rust.lcov
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          working-directory: provider
+          files: coverage-rust.lcov
+          disable_search: true
+          fail_ci_if_error: true

@@ -17,6 +17,7 @@ Use `cargo test --locked <test_name>` for focused verification and `./package.sh
 ## Code map
 
 - `src/lib.rs`: HTTP client, credentials, capability advertisement, routing, identifiers, and typed errors.
+- `src/catalog.rs`: authorized hosted models and existing dedicated deployments.
 - `src/inference.rs`: chat normalization, tool calls, and request validation.
 - `src/provisioning.rs`: BIS-LLM and Model Labs listing creation/configuration.
 - `src/deployments.rs`: lifecycle operations, state mapping, and bounded polling.
@@ -44,4 +45,4 @@ Use the [Google Rust Guide](https://google.github.io/styleguide/rustguide.html).
 
 Write provider documentation for standalone MagicMtn installations and SDK hosts. Pin the public SDK revision in `SDK_REVISION` and align CI with that pin. Preserve host-held credentials, offline discovery, explicit organization setup, and separate model selection. Hosted selection only reads existing resources; releasing its host binding never deletes the shared Model API.
 
-Changed distributed binaries need a new provider version and digest while retaining prior releases and saved connection pins. Keep publication and runtime deployment explicit. Do not declare a license without the owner's instruction.
+Changed distributed binaries need a new provider version and digest while retaining prior releases and saved connection pins. Keep publication and runtime deployment explicit. Keep Apache-2.0 metadata and include LICENSE in every distribution.

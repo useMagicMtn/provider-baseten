@@ -2,15 +2,13 @@
 
 ## Connection setup
 
-The current SDK host sends a private credential bundle containing exactly `BASETEN_API_KEY` through protocol v2 startup. Discovery requires no key, reads no ambient key, and calls no upstream service. Explicit setup verifies your organization with authenticated `GET /v1/organizations/me`, then returns its stable `org_id` and `MAGICMTN_BASETEN_ORGANIZATION_ID` as a `ConfiguredConnection`.
+Start your standalone MagicMtn server and save your API key in `baseten-credentials.json` as shown in the [setup instructions](README.md#connect-your-organization). The key needs permission to read the organization and access the models you plan to use. Managing dedicated deployments also requires management permissions.
 
 ```sh
 magic provider configure baseten --secret-file ./baseten-credentials.json
 ```
 
-Use `--option organization_id=ORG_ID` to require a specific organization. Reconfiguration preserves an existing organization identity, and credential verification rejects a key belonging to another organization. Setup performs read-only checks and allocates no serving resources. Give the key permission to read its organization and the Model APIs or dedicated resources you intend to use. Credentials remain separate from the saved nonsecret settings.
-
-The library, deployment CLI, and legacy protocol v1 use `BASETEN_API_KEY` from the provider host. Protocol v2 uses only the admitted bundle. Normal startup constructs the client locally; account verification runs during explicit setup or verification startup. The provider retains both RPC protocols, public constructors, dedicated reference formats, and deployment CLI commands. Legacy v1 discovery omits setup and model-choice extensions so earlier SDK hosts can read the manifest.
+Setup reads your organization without allocating capacity. To check the organization against an expected ID, add `--option organization_id=ORG_ID`. MagicMtn stores the key separately from connection settings. To rotate the key, replace the value in the file and run the same command again. A replacement key must belong to the original organization.
 
 ## Select a hosted model
 
@@ -20,13 +18,7 @@ Discovered hosted models are directly callable. To create an explicit hosted bin
 
 Hosted selection references are `model-apis/<organization-id>/models/<model-slug>`. They are scoped to the authenticated organization. The provider uses its fixed inference endpoint and ignores upstream endpoint URLs. Dedicated deployment creation still requires an explicit `bis_llm` or `library_listing` specification and retains its capacity lifecycle and deletion scope.
 
-The [Management API reference](https://docs.baseten.co/reference/management-api/overview) and [OpenAPI specification](https://api.baseten.co/v1/spec) describe organization identity, Model API metadata, and current team access fields. Selection uses `team_details`; older metadata responses with `org_details` remain accepted when the team field is absent.
-
-## Credentials and inference
-
-Set `BASETEN_API_KEY` in the environment of the provider host or calling terminal. Restart a long-running host after changing its environment. Keep keys out of model registrations, deployment specifications, command-line arguments, archives, and logs. Lifecycle operations need workspace management permissions in addition to inference access.
-
-Provider inspection (`describe`) requires no credentials or network access. Missing credentials fail when an operation needs them; an explicitly empty or malformed key fails construction. 
+## Chat inference
 
 A hosted model configuration uses its Baseten slug:
 
@@ -92,30 +84,13 @@ Model Labs listing creation uses `POST /v1/models`, or its team-scoped equivalen
 
 Unknown outer configuration fields are rejected. Keep provisioning configuration free of secrets. Arbitrary local Truss packaging/upload is unsupported; deploy those builds through Baseten tooling, then connect using a `models/...` reference.
 
-Build and submit a specification:
-
-```sh
-cargo build --release --locked
-target/release/magicmtn-provider-baseten deployment create \
-  --spec examples/qwen-bis-llm.json > dedicated-resource.json
-```
-
-The [example](examples/qwen-bis-llm.json) requests a vLLM-backed Qwen deployment on one H100; verify account capacity and engine/model compatibility before using it. CLI specification files are limited to 1 MiB.
+Submit an [example deployment specification](examples/qwen-bis-llm.json) through your SDK host's deployment creation operation. The example requests a vLLM-backed Qwen deployment on one H100. Verify account capacity and engine compatibility before submitting it.
 
 **Creation can immediately allocate billable compute.** It returns `creating` after acceptance, without waiting. Save the returned `resource.provider_id` before polling, and use `inference_model` in the model registration. A name is a reconciliation aid, not an idempotency key. After a lost response, inspect Baseten by the chosen name before retrying; the provider never automatically retries or deletes an uncertain creation.
 
 ## Lifecycle controls and ownership
 
-Set `RESOURCE` to the exact non-secret provider reference, then use:
-
-```sh
-target/release/magicmtn-provider-baseten deployment status "$RESOURCE"
-target/release/magicmtn-provider-baseten deployment wait "$RESOURCE" --state ready --timeout-seconds 900
-target/release/magicmtn-provider-baseten deployment stop "$RESOURCE" --wait
-target/release/magicmtn-provider-baseten deployment start "$RESOURCE" --wait
-# Delete only when the reference's deletion scope is intended:
-target/release/magicmtn-provider-baseten deployment delete "$RESOURCE" --wait
-```
+Pass the exact saved reference to your SDK host. Use `status` to check the deployment without changing it. After each `start`, `stop`, or `delete` request, poll status until you confirm the intended state or reach your timeout.
 
 Start activates the deployment, then sets `min_replica=1` and `max_replica=1`. This holds one replica active and billable; a replica can contain several GPUs. If the autoscaling update fails after activation, capacity may remain active. Inspect actual settings before retrying; no implicit rollback occurs.
 
@@ -136,8 +111,7 @@ Mutations request transitions; status and waits confirm completion:
 
 A missing pinned deployment with a surviving model resource reports `failed`. Status checks identity and replica counts; it does not perform a generation request or validate the served model name against the running server.
 
-Wait states are `ready`, `stopped`, and `deleted`. The CLI defaults to 600 seconds and accepts 1–3600 via `--timeout-seconds`. A failed wait, process exit, RPC shutdown, or ended MagicMtn session never stops or deletes serving capacity. Deployments can be shared across sessions. Persist resource IDs and explicitly reconcile uncertain operations; this provider maintains no durable resource inventory or session-owned cleanup.
-
+A failed wait, process exit, RPC shutdown, or ended MagicMtn session never stops or deletes serving capacity. Deployments can be shared across sessions. Persist resource IDs and explicitly reconcile uncertain operations; this provider maintains no durable resource inventory or session-owned cleanup.
 
 Use a MagicMtn host with protocol v4 support for structured failures with HTTP status, safe request IDs, bounded Retry-After hints, and recovery guidance. Legacy v1/v2 clients retain the original error envelope.
 

@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/useMagicMtn/provider-baseten" alt="Apache 2.0 license"></a>
+  <a href="https://app.codecov.io/gh/useMagicMtn/provider-baseten"><img src="https://codecov.io/gh/useMagicMtn/provider-baseten/branch/main/graph/badge.svg" alt="Code coverage"></a>
   <a href="https://github.com/useMagicMtn/provider-baseten/actions/workflows/ci.yml"><img src="https://github.com/useMagicMtn/provider-baseten/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 </p>
 

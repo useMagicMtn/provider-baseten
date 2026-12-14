@@ -81,3 +81,12 @@ jobs:
           name: baseten-coverage
           path: provider/coverage-rust.lcov
           if-no-files-found: error
+      - name: Upload coverage to Codecov
+        if: github.actor != 'dependabot[bot]' && !startsWith(github.ref, 'refs/tags/')
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          working-directory: provider
+          files: coverage-rust.lcov
+          disable_search: true
+          fail_ci_if_error: true

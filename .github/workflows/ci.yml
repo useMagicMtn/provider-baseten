@@ -44,9 +44,6 @@ jobs:
           path: provider/dist/*.tar.gz
           if-no-files-found: error
   coverage:
-    permissions:
-      contents: read
-      id-token: write
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -78,11 +75,9 @@ jobs:
           cargo llvm-cov --locked --no-report
           cargo llvm-cov --locked --no-report --no-default-features
           cargo llvm-cov report --lcov --ignore-filename-regex '/tests/' --output-path coverage-rust.lcov
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
+      - name: Save coverage report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          use_oidc: true
-          working-directory: provider
-          files: coverage-rust.lcov
-          disable_search: true
-          fail_ci_if_error: true
+          name: baseten-coverage
+          path: provider/coverage-rust.lcov
+          if-no-files-found: error

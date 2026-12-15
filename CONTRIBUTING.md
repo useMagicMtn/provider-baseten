@@ -4,7 +4,7 @@ For installation and account setup, see the [README](README.md). To propose a ch
 
 ## Build from source
 
-Use stable Rust with edition 2024 support, rustfmt, and Clippy. Packaging also needs Python 3.11 or newer. Place a checkout of the [public MagicMtn repository](https://github.com/useMagicMtn/magicmtn) at `../magicmtn` using the commit in [SDK_REVISION](SDK_REVISION). Run these commands from the provider directory.
+Use stable Rust with edition 2024 support, rustfmt, and Clippy. Packaging also needs Python 3.11 or newer. Place a checkout of the [public Provider SDK repository](https://github.com/useMagicMtn/provider-sdk) at `../provider-sdk` using the commit in [SDK_REVISION](SDK_REVISION). Run these commands from the provider directory.
 
 ```sh
 test -f .cargo/config.toml || cp .cargo/config.toml.example .cargo/config.toml

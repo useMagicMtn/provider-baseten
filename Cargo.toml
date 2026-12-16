@@ -1,6 +1,6 @@
 [package]
 name = "magicmtn-provider-baseten"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2024"
 publish = false
 license = "Apache-2.0"
@@ -16,6 +16,7 @@ include = [
     "Cargo.toml",
     "Cargo.lock",
     "README.md",
+    "CHANGELOG.md",
     "CONTRIBUTING.md",
     "AGENTS.md",
     "package.sh",

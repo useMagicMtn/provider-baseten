@@ -4,14 +4,13 @@ For installation and account setup, see the [README](README.md). To propose a ch
 
 ## Build from source
 
-Use stable Rust with edition 2024 support, rustfmt, and Clippy. Packaging also needs Python 3.11 or newer. Place a checkout of the [public Provider SDK repository](https://github.com/useMagicMtn/provider-sdk) at `../provider-sdk` using the commit in [SDK_REVISION](SDK_REVISION). Run these commands from the provider directory.
+Use stable Rust with edition 2024 support, rustfmt, and Clippy. Packaging also needs Python 3.11 or newer. Cargo downloads [magicmtn-sdk](https://crates.io/crates/magicmtn-sdk) and the [provider framework](https://crates.io/crates/magicmtn-provider-framework) from crates.io at the versions in `Cargo.lock`. Build from the provider directory.
 
 ```sh
-test -f .cargo/config.toml || cp .cargo/config.toml.example .cargo/config.toml
 cargo build --locked
 ```
 
-For another checkout layout, edit both SDK paths in the ignored `.cargo/config.toml` before building. Keep the SDK pin and lockfile in sync. Follow the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html).
+Follow the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html).
 
 Point a development SDK host at `target/debug/magicmtn-provider-baseten`. The host supplies `BASETEN_API_KEY` through the credential broker for protocols v2 and v4. Provider inspection works offline. Listing models requires an authenticated connection. For direct Rust integration, disable default features and pass the host-provided key to `BasetenProvider::new(Some(api_key))` inside a Tokio runtime.
 
@@ -56,4 +55,4 @@ Build natively for each target. CI checks Apple Silicon macOS and x86-64 and ARM
 
 Assign a new version to each changed distributed executable. Preserve older artifacts, checksums, and saved connection pins. Keep publication and runtime deployment explicit.
 
-Keep secrets, local SDK configuration, `target/`, and `dist/` out of source control. User setup, examples, and operational contracts belong in [USAGE.md](USAGE.md).
+Keep secrets, local Cargo configuration, `target/`, and `dist/` out of source control. User setup, examples, and operational contracts belong in [USAGE.md](USAGE.md).

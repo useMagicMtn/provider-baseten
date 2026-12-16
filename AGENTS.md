@@ -2,7 +2,7 @@
 
 ## Setup and checks
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for configuration and verification. Copy `.cargo/config.toml.example` to ignored `.cargo/config.toml`, adjusting sibling SDK paths if necessary.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for configuration and verification.
 
 ```sh
 cargo build --locked
@@ -43,6 +43,6 @@ Use the [Google Rust Guide](https://google.github.io/styleguide/rustguide.html).
 
 ## Packaging and scope
 
-Write provider documentation for standalone MagicMtn installations and SDK hosts. Pin the public SDK revision in `SDK_REVISION` and align CI with that pin. Preserve host-held credentials, offline discovery, explicit organization setup, and separate model selection. Hosted selection only reads existing resources; releasing its host binding never deletes the shared Model API.
+Write provider documentation for standalone MagicMtn installations and SDK hosts. Use the published SDK crates pinned in `Cargo.lock` for local builds and CI. Preserve host-held credentials, offline discovery, explicit organization setup, and separate model selection. Hosted selection only reads existing resources; releasing its host binding never deletes the shared Model API.
 
 Changed distributed binaries need a new provider version and digest while retaining prior releases and saved connection pins. Keep publication and runtime deployment explicit. Keep Apache-2.0 metadata and include LICENSE in every distribution.
